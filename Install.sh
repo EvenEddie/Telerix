@@ -54,12 +54,8 @@ echo ""
 
 function show_localadress()
 {
-# Hole lokale IP Adresse
-ipaddr=$(ifconfig)
-ipaddr=$(echo "$ipaddr" | sed '/inet 127.0.0.1/d')
-ipaddr=$(echo "$ipaddr" | egrep 'inet [0-9]{1,3}.[0-9]{1,3}.[0-9]{1,3}.[0-9]{1,3}' -o)
-ipaddr=$(echo "$ipaddr" | sed 's/\(inet\)\( \+\)/\2/g')
-ipaddr=$(echo "$ipaddr" | sed 's/ //g')
+# Hole lokale IP Adresse (ifconfig ist auf aktuellen Ubuntu-Versionen nicht vorinstalliert)
+ipaddr=$(hostname -I 2>/dev/null | awk '{print $1}')
 
 #Versuche lokale Telerix-Seite zu laden und zu erkennen
 webinterfacecon=$(curl -s "$ipaddr" | grep "TELERIX" -o | wc -l)
@@ -97,9 +93,9 @@ sudo apt install mpg123 "$1"
 echo "Installiere Apache2 Webserver"
 sudo apt install apache2 "$1"
 
-echo "Installiere PHP7.2"
-sudo apt install php7.2 "$1"
-sudo apt install php-pear php7.2-curl php7.2-dev php7.2-gd php7.2-mbstring php7.2-zip php7.2-mysql php7.2-xml "$1"
+echo "Installiere PHP (Standardversion der Distribution)"
+sudo apt install php "$1"
+sudo apt install php-pear php-curl php-dev php-gd php-mbstring php-zip php-mysql php-xml "$1"
 
 echo "Installiere madplay"
 sudo apt install madplay "$1"
@@ -289,7 +285,7 @@ echo "#                ___  ___       ___  __                       #"
 echo "#                 |  |__  |    |__  |__) | \_/                #"
 echo "#                 |  |___ |___ |___ |  \ | / \                #"
 echo "#                                                             #"
-echo "#  Version: 0.01    Autor: Benjamin Hedert        April 2020  #"
+echo "#  Version: 0.02    Autor: Benjamin Hedert        April 2020  #"
 echo "###############################################################"
 echo ""
 #Internetstream/SIP-Daten Variablen

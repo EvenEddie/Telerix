@@ -54,14 +54,39 @@ echo ""
 
 function install_webinterface()
 {
+#Benutzerdaten (Login-Passwort) und Passwort-Status sichern,
+#damit ein Update das vom Benutzer gesetzte Passwort nicht zurücksetzt
+backup_dir=$(mktemp -d)
+for datei in userdata.php nopassword.php
+do
+   if [ -f "/var/www/html/$datei" ]
+   then
+      sudo cp "/var/www/html/$datei" "$backup_dir/"
+   fi
+done
+
 echo "Lösche alle Dateien aus dem Webverzeichnis"
 sudo rm /var/www/html/*
 
 echo "Kopiere Webinterface"
 sudo cp -r ./telerix/* /var/www/html/
 
+echo "Stelle Benutzerdaten wieder her"
+if [ -f "$backup_dir/userdata.php" ]
+then
+   sudo cp "$backup_dir/userdata.php" /var/www/html/
+fi
+
+if [ -f "$backup_dir/nopassword.php" ]
+then
+   sudo cp "$backup_dir/nopassword.php" /var/www/html/
+else
+   sudo rm -f /var/www/html/nopassword.php
+fi
+rm -rf "$backup_dir"
+
 echo "Erstelle Uploads Ordner"
-sudo mkdir /var/www/html/uploads
+sudo mkdir -p /var/www/html/uploads
 }
 
 function change_rights()
@@ -126,7 +151,7 @@ echo "#                ___  ___       ___  __                       #"
 echo "#                 |  |__  |    |__  |__) | \_/                #"
 echo "#                 |  |___ |___ |___ |  \ | / \  -- UPDATE --  #"
 echo "#                                                             #"
-echo "#  Version: 0.01    Autor: Benjamin Hedert        April 2020  #"
+echo "#  Version: 0.02    Autor: Benjamin Hedert        April 2020  #"
 echo "###############################################################"
 echo ""
 #Internetstream/SIP-Daten Variablen
