@@ -11,9 +11,10 @@ if ( $_FILES['uploaddatei']['name']  <> "*.*" )
 {
     // Datei wurde durch HTML-Formular hochgeladen
     // und kann nun weiterverarbeitet werden
+    // basename() verhindert, dass über Pfadangaben wie "../" aus dem Upload-Ordner ausgebrochen wird
     move_uploaded_file (
          $_FILES['uploaddatei']['tmp_name'] ,
-         'uploads/'. $_FILES['uploaddatei']['name'] );
+         'uploads/'. basename($_FILES['uploaddatei']['name']) );
 
     $ret = system("./createlist.sh");
     /*echo "<p>Hochladen war erfolgreich: ";

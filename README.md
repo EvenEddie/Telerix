@@ -11,7 +11,7 @@ Telerix soll eine einfache Lösung bieten, IceCast-Streams z.B von einem Gottesd
 
 ## Installation
 
-* Ubuntu Sever 18.04 LTS 
+* Ubuntu Server 22.04 LTS oder neuer (Die Installation nutzt die jeweilige Standard-PHP-Version der Distribution.)
 
 1. Software zum herunterladen und entpacken mit folgendem Befehl im Terminal installieren:
    ```sh
