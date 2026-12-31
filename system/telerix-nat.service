@@ -1,0 +1,8 @@
+[Unit]
+Description=TELERIX: öffentliche Adresse für Asterisk aktualisieren
+After=network-online.target asterisk.service
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/telerix-ctl nat

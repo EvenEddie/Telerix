@@ -102,6 +102,7 @@ user_agent=TELERIX 0.02
 type=transport
 protocol=udp
 bind=0.0.0.0:5060
+#tryinclude /var/lib/telerix/pjsip_nat.conf
 
 [anonymous]
 type=endpoint

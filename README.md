@@ -47,6 +47,7 @@ Telerix soll eine einfache Lösung bieten, IceCast-Streams z.B von einem Gottesd
 
 * Ein unprivilegierter Container mit Ubuntu 22.04, 24.04 oder 26.04 reicht aus. Unter *Optionen → Features* `nesting` einschalten, das braucht das systemd aktueller Ubuntu-Versionen.
 * Die SIP-Anbindung nutzt PJSIP und läuft damit auch mit Asterisk 21 und neuer. Das frühere `chan_sip` wird bei der Einrichtung abgeschaltet.
+* Hinter einem Router erkennt Telerix die öffentliche Adresse selbst und prüft sie alle 5 Minuten. Enden Anrufe trotzdem nach etwa 30 Sekunden, zeigt `telerix-ctl nat`, was erkannt wurde.
 * Dem Container eine feste IP-Adresse geben. Bei eingeschalteter Proxmox-Firewall TCP 80 (Webinterface), UDP 5060 (SIP) und UDP 10000-20000 (RTP) nur soweit nötig freigeben.
 * Vor der Installation in der Container-Konsole als root:
   ```sh

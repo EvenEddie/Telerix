@@ -12,6 +12,14 @@ echo "Richte Warteschleifen und Rufnummern ein"
 install -m 755 -o root -g root ./system/telerix-stream /usr/local/bin/telerix-stream
 install -m 755 -o root -g root ./system/telerix-ctl /usr/local/sbin/telerix-ctl
 
+# Läuft als root und liegt deshalb außerhalb des Webverzeichnisses
+install -d -m 755 /usr/local/lib/telerix
+install -m 644 -o root -g root ./system/nat.php /usr/local/lib/telerix/nat.php
+install -m 644 -o root -g root ./system/telerix-nat.service ./system/telerix-nat.timer /etc/systemd/system/
+systemctl daemon-reload
+systemctl enable telerix-nat.timer
+systemctl restart telerix-nat.timer
+
 # Der Webserver schreibt, Asterisk (Gruppe) liest mit
 install -d -m 2750 -o www-data -g asterisk /var/lib/telerix /var/lib/telerix/streams
 
@@ -38,6 +46,7 @@ then
 fi
 rm -f /var/lib/telerix/sip_register.conf
 chown -R www-data:asterisk /var/lib/telerix
+php /usr/local/lib/telerix/nat.php
 setup_internes_telefon /etc/asterisk
 patch_asterisk_files /etc/asterisk
 }

@@ -4,6 +4,7 @@
 #   telerix-ctl reset NAME     nur den ffmpeg-Prozess dieser Schleife beenden
 #   telerix-ctl reload-moh     Warteschleifen neu laden
 #   telerix-ctl reload-sip     Rufnummern und Wählplan neu laden
+#   telerix-ctl nat            öffentliche Adresse beim Anbieter erfragen
 PATH=/usr/sbin:/usr/bin:/sbin:/bin
 
 # Gibt "PID NAME" für jede laufende Schleife aus
@@ -52,11 +53,20 @@ case "$1" in
    reload-moh)
       asterisk -rx 'moh reload'
       ;;
+   nat)
+      php /usr/local/lib/telerix/nat.php
+      if [ $? -eq 10 ]
+      then
+         echo "Adresse geändert, lade neu"
+         asterisk -rx 'pjsip reload' > /dev/null
+      fi
+      ;;
    reload-sip)
+      php /usr/local/lib/telerix/nat.php > /dev/null
       asterisk -rx 'dialplan reload' && asterisk -rx 'pjsip reload'
       ;;
    *)
-      sed -n '2,6p' "$0" >&2
+      sed -n '2,7p' "$0" >&2
       exit 2
       ;;
 esac
