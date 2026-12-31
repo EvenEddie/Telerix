@@ -105,6 +105,7 @@ if ($mitschnitt)
 $t0 = null;
 $antwort = $ack = $ende = null;
 $antworten = 0;
+$abbruch = null;
 $tonPort = null;
 echo "\nAblauf (<== vom Anbieter, ==> von Telerix):\n";
 foreach (asterisk('pjsip show history') as $zeile)
@@ -128,6 +129,7 @@ foreach (asterisk('pjsip show history') as $zeile)
 
    if ($m[3] === '==>' && $c[1] === 'INVITE' && strpos($m[5], 'SIP/2.0 200') === 0) { $antwort = $antwort ?? $sek; $antworten++; }
    if ($m[3] === '<==' && $c[1] === 'ACK') $ack = $ack ?? $sek;
+   if ($m[3] === '<==' && strpos($m[5], 'CANCEL') === 0) $abbruch = $abbruch ?? $sek;
    if (!$ende && in_array($c[1], ['BYE', 'CANCEL'], true) && strpos($m[5], 'SIP/2.0') !== 0) $ende = [$m[3], $sek];
 }
 if ($ton)
@@ -207,6 +209,7 @@ if ($ackNetz && !$angenommen)
 }
 echo "\nGemeldeter Port: $port" . (strpos($nat, '; Port erkannt') === false ? ' (nur angenommen, nicht erkannt)' : '') . "\n\nErgebnis: ";
 if ($t0 === null) echo "Es kam kein Anruf bei Telerix an.\n";
+elseif ($abbruch !== null && $antwort !== null && $abbruch - $antwort <= 2) echo "Ein anderes Gerät hat dieselbe Rufnummer schneller angenommen (CANCEL). Bitte dort die SIP-Zugangsdaten entfernen.\n";
 elseif ($antwort === null) echo "Der Anruf kam an, wurde aber nicht angenommen.\n";
 elseif (!$angenommen && $ackNetz) echo "Die Bestätigung (ACK) kommt im Container an, aber nicht bei Asterisk" . ($ackDefekt ? ': Die Prüfsumme ist falsch, Linux verwirft das Paket.' : '.') . "\n";
 elseif (!$angenommen && !$pakete) echo "Die Bestätigung (ACK) kommt nicht bei Asterisk an ($antworten Mal gewartet). Wo sie verloren geht, ist ohne Mitschnitt offen.\n";
