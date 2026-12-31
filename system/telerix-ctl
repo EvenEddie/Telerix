@@ -36,11 +36,9 @@ case "$1" in
          exit 0
       fi
       printf 'ASTERISK\tup\n'
-      # Feste Spaltenbreiten: Host 39, dnsmgr 6, Benutzer 12, Refresh 8, Status 20
-      asterisk -rx 'sip show registry' | awk '$1 != "Host" && length($0) > 90 {
-         host = substr($0, 1, 39); user = substr($0, 48, 12); state = substr($0, 71, 20)
-         gsub(/ +$/, "", host); gsub(/ +$/, "", user); gsub(/ +$/, "", state)
-         print "REG\t" host "\t" user "\t" state }'
+      # Zeilen wie: " telerix-201/sip:sipgate.de   telerix-201   Registered  (exp. 99s)"
+      asterisk -rx 'pjsip show registrations' | awk '$1 ~ /^telerix-[0-9]+\// {
+         split($1, teile, "/"); print "REG\t" substr(teile[1], 9) "\t" $3 }'
       echo "$channels" | awk -F'!' '$6 == "MusicOnHold" { print "CALL\t" $3 "\t" $7 }'
       ;;
    reset)
@@ -55,7 +53,7 @@ case "$1" in
       asterisk -rx 'moh reload'
       ;;
    reload-sip)
-      asterisk -rx 'dialplan reload' && asterisk -rx 'sip reload'
+      asterisk -rx 'dialplan reload' && asterisk -rx 'pjsip reload'
       ;;
    *)
       sed -n '2,6p' "$0" >&2

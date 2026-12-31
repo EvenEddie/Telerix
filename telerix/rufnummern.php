@@ -117,7 +117,7 @@ include('./layout/navbar.php');
    <p>Lege zuerst eine <a href="warteschleifen.php">Warteschleife</a> an.</p>
 <?php endif ?>
 </section>
-<p class="tx-klein">Mehrere Rufnummern können dieselbe Warteschleife nutzen. Nach dem Speichern dauert die Anmeldung beim Anbieter einige Sekunden.</p>
+<p class="tx-klein">Mehrere Rufnummern können dieselbe Warteschleife nutzen. Nach dem Speichern dauert die Anmeldung beim Anbieter meist unter 10, manchmal bis zu 30 Sekunden.</p>
 </main>
 <script src="telerix.js"></script>
 <?php include('./layout/footer.php'); ?>

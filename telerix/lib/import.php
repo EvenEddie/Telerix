@@ -1,7 +1,9 @@
 <?php
 /*
- * Übernimmt den bisherigen einzelnen Stream und das bisherige SIP-Konto.
- * Aufruf nur über die Kommandozeile: php import.php stream.sh sip.conf
+ * Übernimmt bei der ersten Einrichtung einen Stream und ein SIP-Konto und
+ * erzeugt die Asterisk-Dateien. Aufruf nur über die Kommandozeile:
+ *   php import.php --neu STREAM SIP-ID PASSWORT REGISTRAR
+ *   php import.php --alt stream.sh sip.conf    (bisherige Einzelkonfiguration)
  */
 if (PHP_SAPI !== 'cli')
 {
@@ -12,15 +14,35 @@ require __DIR__ . '/telerix.php';
 
 try
 {
-   $stream = (string)@file_get_contents($argv[1]);
-   $sip = (string)@file_get_contents($argv[2]);
-   tx_aendern(function (&$daten) use ($stream, $sip)
+   $url = $konto = null;
+   if ($argv[1] === '--neu')
    {
-      // Was sich nicht übernehmen lässt, wird gemeldet; das alte Konto steht
-      // danach weiter in sip.conf.vor-telerix
-      if (preg_match('/^streamurl="?([^"\n]+)"?/m', $stream, $m))
+      $url = trim($argv[2]);
+      if ($argv[3] !== '') $konto = [$argv[3], $argv[4], $argv[5]];
+   }
+   else
+   {
+      if (preg_match('/^streamurl="?([^"\n]+)"?/m', (string)@file_get_contents($argv[2]), $m))
       {
          $url = trim($m[1]);
+      }
+      if (preg_match('~^register=([^:\n]+):([^\n]+)@([^@/\n]+)/200~m', (string)@file_get_contents($argv[3]), $m)
+         && [$m[1], $m[2], $m[3]] !== ['user', 'passwort', 'registrar'])
+      {
+         $konto = [$m[1], $m[2], $m[3]];
+      }
+   }
+   $vorhanden = is_file(TELERIX_DATA . '/config.json');
+   tx_aendern(function (&$daten) use ($url, $konto, $vorhanden)
+   {
+      if ($vorhanden)
+      {
+         echo "Vorhandene Warteschleifen und Rufnummern bleiben unverändert.\n";
+         return;
+      }
+      // Was sich nicht übernehmen lässt, wird gemeldet
+      if ($url)
+      {
          // Bisher wurden auch Adressen ohne http:// akzeptiert
          if (strpos($url, '://') === false) $url = "http://$url";
          try
@@ -33,19 +55,18 @@ try
             echo "HINWEIS: Stream nicht übernommen, bitte im Webinterface anlegen. {$e->getMessage()}\n";
          }
       }
-      if (preg_match('~^register=([^:\n]+):([^\n]+)@([^@/\n]+)/200~m', $sip, $m)
-         && [$m[1], $m[2], $m[3]] !== ['user', 'passwort', 'registrar'])
+      if ($konto)
       {
          try
          {
-            $n = tx_pruefe_nummer($daten, ['name' => $m[1], 'benutzer' => $m[1], 'passwort' => $m[2],
-               'registrar' => $m[3], 'schleife' => 'stream', 'ansage' => '1']);
+            $n = tx_pruefe_nummer($daten, ['name' => $konto[0], 'benutzer' => $konto[0], 'passwort' => $konto[1],
+               'registrar' => $konto[2], 'schleife' => 'stream', 'ansage' => '1']);
             $daten['nummern'][tx_neue_id($daten)] = $n;
-            echo "SIP-Konto $m[1] als Rufnummer übernommen.\n";
+            echo "SIP-Konto $konto[0] als Rufnummer übernommen.\n";
          }
          catch (TelerixFehler $e)
          {
-            echo "HINWEIS: SIP-Konto $m[1] nicht übernommen, bitte im Webinterface anlegen. {$e->getMessage()}\n";
+            echo "HINWEIS: SIP-Konto $konto[0] nicht übernommen, bitte im Webinterface anlegen. {$e->getMessage()}\n";
          }
       }
    });

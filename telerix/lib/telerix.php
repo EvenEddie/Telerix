@@ -90,11 +90,60 @@ function tx_erzeugen($daten)
       }
    }
 
-   $sip = $kopf;
+   // Anrufe kommen je nach Anbieter von wechselnden Adressen. Deshalb nimmt der
+   // Endpunkt "anonymous" alle an; erreichbar sind dort nur die Warteschleifen.
+   $sip = $kopf . <<<'CONF'
+
+[global]
+type=global
+user_agent=TELERIX 0.02
+
+[telerix-udp]
+type=transport
+protocol=udp
+bind=0.0.0.0:5060
+
+[anonymous]
+type=endpoint
+context=sip-in
+disallow=all
+allow=alaw,ulaw,g722,gsm
+direct_media=no
+rtp_symmetric=yes
+force_rport=yes
+rewrite_contact=yes
+trust_id_inbound=yes
+
+CONF;
    $ext = $kopf . "\n[sip-in]\n";
    foreach ($daten['nummern'] as $id => $n)
    {
-      $sip .= "register=$n[benutzer]:$n[passwort]@$n[registrar]/$id\n";
+      $passwort = str_replace(';', '\;', $n['passwort']);
+      // Kurze Laufzeit hält die Verbindung durch den Router offen. Nach Fehlern
+      // wird unbegrenzt weiter versucht, sonst bliebe die Nummer dauerhaft stumm.
+      $sip .= <<<CONF
+
+[telerix-$id]
+type=auth
+auth_type=userpass
+username=$n[benutzer]
+password= $passwort
+
+[telerix-$id]
+type=registration
+transport=telerix-udp
+outbound_auth=telerix-$id
+server_uri=sip:$n[registrar]
+client_uri=sip:$n[benutzer]@$n[registrar]
+contact_user=$id
+expiration=120
+retry_interval=30
+forbidden_retry_interval=300
+fatal_retry_interval=300
+max_retries=1000000
+auth_rejection_permanent=no
+
+CONF;
       $ext .= "exten = $id,1,Ringing()\nsame = n,Answer()\nsame = n,Wait(1)\n";
       if ($n['ansage'])
       {
@@ -103,7 +152,7 @@ function tx_erzeugen($daten)
       $ext .= "same = n,MusicOnHold($n[schleife])\nsame = n,Hangup()\n\n";
    }
    tx_schreiben('musiconhold.conf', $moh, 0640);
-   tx_schreiben('sip_register.conf', $sip, 0640);
+   tx_schreiben('pjsip.conf', $sip, 0640);
    tx_schreiben('extensions.conf', $ext, 0640);
 }
 
@@ -156,9 +205,9 @@ function tx_pruefe_nummer($daten, $eingabe, $id = null)
    {
       throw new TelerixFehler('Die SIP-ID darf nur Buchstaben, Ziffern und . + _ - enthalten.');
    }
-   if (!preg_match('/^(?![^!-~])[!-~]{1,100}$/D', $n['passwort']) || strpbrk($n['passwort'], ':@/;?"\\') !== false)
+   if (!preg_match('/^[!-~]{1,100}$/D', $n['passwort']))
    {
-      throw new TelerixFehler('Das SIP-Passwort fehlt oder enthält Zeichen, die Asterisk hier nicht verarbeiten kann (Leerzeichen, Umlaute und : @ / ; ? " \\).');
+      throw new TelerixFehler('Das SIP-Passwort fehlt oder enthält Leerzeichen, Umlaute oder andere Sonderbuchstaben.');
    }
    if (!preg_match('/^[a-z0-9]([a-z0-9.-]{0,250}[a-z0-9])?(:[0-9]{1,5})?$/D', $n['registrar']))
    {
@@ -221,7 +270,7 @@ function tx_status($daten)
       {
          case 'ASTERISK': $asterisk = $f[1] === 'up'; break;
          case 'STREAM': $laeuft[$f[1]] = $f[2]; break;
-         case 'REG': $reg[$f[1] . '|' . $f[2]][] = $f[3]; break;
+         case 'REG': $reg[$f[1]] = $f[2]; break;
          case 'CALL':
             $proNummer[$f[1]] = ($proNummer[$f[1]] ?? 0) + 1;
             $proSchleife[$f[2]] = ($proSchleife[$f[2]] ?? 0) + 1;
@@ -239,13 +288,10 @@ function tx_status($daten)
    }
    foreach ($daten['nummern'] as $id => $n)
    {
-      // Asterisk kürzt in seiner Liste Host auf 39 und Benutzer auf 12 Zeichen
-      $host = strpos($n['registrar'], ':') === false ? $n['registrar'] . ':5060' : $n['registrar'];
-      $z = array_unique($reg[substr($host, 0, 39) . '|' . substr($n['benutzer'], 0, 12)] ?? []);
+      $z = $reg[$id] ?? '';
       if (!$asterisk) $text = ['Asterisk aus', 'fehler'];
-      elseif (count($z) > 1) $text = ['Status unklar', 'aus'];
-      elseif ($z === ['Registered']) $text = ['angemeldet', 'ok'];
-      elseif (array_intersect($z, ['Rejected', 'No Authentication', 'Failed'])) $text = ['abgelehnt', 'fehler'];
+      elseif ($z === 'Registered') $text = ['angemeldet', 'ok'];
+      elseif ($z === 'Rejected') $text = ['abgelehnt', 'fehler'];
       else $text = ['nicht angemeldet', 'aus'];
       $aus['nummern'][$id] = [$text[0], $text[1], tx_anrufer($proNummer[$id] ?? 0)];
    }

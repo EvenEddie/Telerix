@@ -145,8 +145,14 @@ function update_webinterface()
    install_webinterface
    change_rights
    setup_warteschleifen
-   /usr/local/sbin/telerix-ctl reload-moh
-   /usr/local/sbin/telerix-ctl reload-sip
+   if [ "$asterisk_neustart" == "ja" ]
+   then
+      echo "Starte Asterisk neu (Umstellung auf PJSIP)"
+      sudo systemctl restart asterisk
+   else
+      /usr/local/sbin/telerix-ctl reload-moh
+      /usr/local/sbin/telerix-ctl reload-sip
+   fi
 }
 
 ### Anwendungsstart ###
