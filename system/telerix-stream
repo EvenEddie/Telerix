@@ -1,37 +1,202 @@
-#!/bin/bash
-# Wird von Asterisk (musiconhold, mode=custom) je Warteschleife gestartet.
-# Aufruf: telerix-stream NAME
+#!/usr/bin/perl
+# Wird von Asterisk (musiconhold, mode=custom) je Warteschleife gestartet und
+# liefert den Ton als 16-Bit-PCM mit 8000 Hz.
+#   telerix-stream NAME          ffmpeg läuft nur, solange jemand zuhört
+#   telerix-stream warten NAME   vom Wählplan: Stream anfordern und warten, bis er bereit ist
+#
 # Adresse und Optionen stehen in einer Datei, damit sie nie durch eine Shell
 # laufen: erste Zeile die Adresse, danach option=zahl.
-name="$1"
-[[ "$name" =~ ^[a-z0-9_-]{1,40}$ ]] || exit 1
-datei="${TELERIX_DATA:-/var/lib/telerix}/streams/$name"
-url=$(head -n1 "$datei") || exit 1
-[[ "$url" =~ ^https?:// ]] || exit 1
+# Zustand in /run/asterisk: NAME.start (angefordert), .bereit (Ton läuft),
+# .fehler (Stream liefert nichts), .pid (zuständiger Prozess).
+use strict;
+use warnings;
+no warnings 'qw';
+use POSIX ();
 
-puffer=5 lautstaerke=0 angleichen=0 telefonfilter=0 wartezeit=15
-while IFS='=' read -r option wert
-do
-   [[ "$wert" =~ ^-?[0-9]{1,2}$ ]] || continue
-   case "$option" in
-      puffer|lautstaerke|angleichen|telefonfilter|wartezeit) printf -v "$option" '%s' "$wert" ;;
-   esac
-done < <(tail -n +2 "$datei")
+my $warten = @ARGV == 2 && $ARGV[0] eq 'warten' ? shift : '';
+my $name = $ARGV[0] // '';
+$name =~ /^[a-z0-9_-]{1,40}\z/ or exit 1;
+my $datei = ($ENV{TELERIX_DATA} || '/var/lib/telerix') . "/streams/$name";
+my $zustand = ($ENV{TELERIX_RUN} || '/run/asterisk') . "/telerix-$name";
 
-filter=""
-[ "$telefonfilter" == 1 ] && filter+="highpass=f=200,lowpass=f=3400,"
-[ "$angleichen" == 1 ] && filter+="dynaudnorm=f=250:g=11,"
-[ "$lautstaerke" != 0 ] && filter+="volume=${lautstaerke}dB,alimiter=limit=0.95:level=0,"
-filter+="aresample=8000,aformat=sample_fmts=s16:channel_layouts=mono"
-# Die Stille am Anfang füllt den Puffer: So viel Ton liegt danach immer bereit
-[ "$puffer" -gt 0 ] && filter+=",adelay=${puffer}s:all=1"
+sub setze { my $f; open($f, ">", "$zustand.$_[0]") and close $f }
+sub loesche { unlink "$zustand.$_[0]" }
+sub pause { select undef, undef, undef, $_[0] }
 
-# Der Puffer ist die Pipe zu Asterisk. Sie fasst normal nur 4 Sekunden, deshalb
-# vergrößert perl sie (F_SETPIPE_SZ = 1031, 16000 Byte je Sekunde).
-# Am Kommentar "telerix:NAME" erkennt telerix-ctl den Prozess wieder.
-exec perl -e 'my $s = shift; fcntl(STDOUT, 1031, $s + 0) if $s > 65536; exec @ARGV or exit 1' \
-   $(( (puffer + 2) * 16000 )) \
-   ffmpeg -nostdin -loglevel error \
-   -protocol_whitelist http,https,tcp,tls,crypto,httpproxy \
-   -rw_timeout "${wartezeit}000000" -reconnect 1 -reconnect_streamed 1 -reconnect_delay_max 5 \
-   -i "$url" -vn -af "$filter" -metadata "comment=telerix:$name" -ac 1 -ar 8000 -f s16le -
+if ($warten)
+{
+   # Immer anfordern: Der Stream könnte gerade wegen fehlender Zuhörer enden
+   setze('start');
+   for (1 .. 75)
+   {
+      exit 0 if -e "$zustand.bereit";
+      pause(0.2);
+   }
+   exit 0;
+}
+
+use constant SEKUNDE => 16000;
+my ($url, %o, $pid, $quelle, $puffer, $gestartet, $bereit);
+my ($chef, $an, $pruefen, $leer) = (1, 0, 0, 0);
+
+sub einlesen
+{
+   %o = (puffer => 5, lautstaerke => 0, angleichen => 0, telefonfilter => 0, wartezeit => 15, dauerbetrieb => 0);
+   $url = '';
+   open(my $f, '<', $datei) or return;
+   $url = <$f> // '';
+   chomp $url;
+   $url = '' if $url !~ m{^https?://};
+   while (<$f>) { $o{$1} = $2 if /^([a-z]+)=(-?[0-9]{1,2})$/ && exists $o{$1} }
+}
+
+# Anrufer dieser Schleife, auch während Klingeln und Begrüßung.
+# Ohne Antwort von Asterisk: undef
+sub anrufer
+{
+   my $n = 0;
+   my $gruppen = qx(timeout 3 asterisk -rx 'group show channels' 2>/dev/null);
+   return undef if $?;
+   $n++ while $gruppen =~ /^\S+\s+\Q$name\E\s+telerix\s*$/mg;
+   my $kanaele = qx(timeout 3 asterisk -rx 'core show channels concise' 2>/dev/null);
+   return undef if $?;
+   $n++ while $kanaele =~ /!MusicOnHold!\Q$name\E!/g;
+   return $n;
+}
+
+sub zustaendig
+{
+   open(my $f, '<', "$zustand.pid") or return 1;
+   return (<$f> // $$) == $$;
+}
+
+sub starten
+{
+   einlesen();
+   my @filter;
+   push @filter, 'highpass=f=200', 'lowpass=f=3400' if $o{telefonfilter};
+   push @filter, 'dynaudnorm=f=250:g=11' if $o{angleichen};
+   push @filter, "volume=$o{lautstaerke}dB", 'alimiter=limit=0.95:level=0' if $o{lautstaerke};
+   push @filter, 'aresample=8000', 'aformat=sample_fmts=s16:channel_layouts=mono';
+   ($puffer, $bereit, $gestartet) = ('', 0, time);
+   pipe($quelle, my $ziel) or exit 1;
+   defined($pid = fork) or exit 1;
+   if (!$pid)
+   {
+      open(STDOUT, '>&', $ziel) or POSIX::_exit(1);
+      POSIX::_exit(1) if $url eq '';
+      # Am Kommentar "telerix:NAME" erkennt telerix-ctl den Prozess wieder
+      exec 'ffmpeg', qw(-nostdin -loglevel error -protocol_whitelist http,https,tcp,tls,crypto,httpproxy),
+         '-rw_timeout', $o{wartezeit} * 1000000, qw(-reconnect 1 -reconnect_streamed 1 -reconnect_delay_max 5),
+         '-i', $url, '-vn', '-af', join(',', @filter), '-metadata', "comment=telerix:$name",
+         qw(-ac 1 -ar 8000 -f s16le -) or POSIX::_exit(1);
+   }
+   close $ziel;
+}
+
+# Liefert den Rückgabewert von ffmpeg; 255 heißt: per Signal beendet
+sub beenden
+{
+   my ($von_selbst) = @_;
+   my $code = 255;
+   close $quelle; # weckt ffmpeg, falls es gerade schreibt
+   for my $i (1 .. 20)
+   {
+      kill 'TERM', $pid if $i == ($von_selbst ? 5 : 1);
+      kill 'KILL', $pid if $i == 15;
+      if (waitpid($pid, POSIX::WNOHANG()) == $pid) { $code = $? & 127 ? 255 : $? >> 8; last }
+      pause(0.1);
+   }
+   ($pid, $bereit) = (undef, 0);
+   loesche('bereit') if $chef;
+   return $code;
+}
+
+# Bytes, die Asterisk noch nicht abgeholt hat (FIONREAD)
+sub wartend { my $n = pack 'i', 0; ioctl(STDOUT, 0x541B, $n) ? unpack('i', $n) : 0 }
+
+sub schreibe
+{
+   my $ab = 0;
+   while ($ab < length $_[0])
+   {
+      my $n = syswrite STDOUT, $_[0], length($_[0]) - $ab, $ab;
+      exit 0 if !defined $n; # Asterisk ist weg
+      $ab += $n;
+   }
+}
+
+if (open(my $f, '>', "$zustand.pid")) { print $f $$; close $f }
+loesche('bereit');
+einlesen();
+# Nach dem Neuladen können schon Anrufer in der Schleife sein
+setze('start') if $o{dauerbetrieb} || anrufer();
+my $naechster = 0;
+
+while (1)
+{
+   # Ohne Ton Stille liefern, aber nur auf Vorrat für 0,3 Sekunden
+   schreibe("\0" x (SEKUNDE / 10)) if !$bereit && wartend() < SEKUNDE * 0.3;
+
+   # Lädt Asterisk neu, während jemand zuhört, bleibt der alte Prozess für diese
+   # Anrufer neben dem neuen bestehen. Er nimmt keine Anforderungen mehr an.
+   $chef = zustaendig();
+   if ($chef && -e "$zustand.start")
+   {
+      loesche('start');
+      ($an, $pruefen, $leer) = (1, time + 5, 0);
+   }
+   # Alle 4 Sekunden nachsehen, ob noch jemand zuhört
+   if ($an && time >= $pruefen && !($chef && $o{dauerbetrieb}))
+   {
+      my $n = anrufer();
+      $leer = defined $n && !$n ? $leer + 1 : 0;
+      $pruefen = time + 4;
+      # Wer während des Zählens anruft, hat schon neu angefordert
+      if ($leer >= 2 && !($chef && -e "$zustand.start"))
+      {
+         $an = 0;
+         beenden() if $pid;
+      }
+   }
+
+   if (!$pid)
+   {
+      if ($an && time >= $naechster) { starten() }
+      else { pause(0.1) }
+      next;
+   }
+
+   # Lesen, solange der Vorrat nicht voll ist
+   my $voll = length($puffer) >= ($o{puffer} + 2) * SEKUNDE;
+   my $bits = '';
+   vec($bits, fileno($quelle), 1) = 1;
+   if (!$voll && select($bits, undef, undef, 0.1))
+   {
+      my $n = sysread $quelle, $puffer, 65536, length $puffer;
+      if (!$n)
+      {
+         # Stream zu Ende oder nicht erreichbar: Rest abspielen, dann neu verbinden
+         my $war_bereit = $bereit;
+         schreibe($puffer);
+         my $code = beenden(1);
+         setze('fehler') if $chef && !$war_bereit && $code != 255;
+         $naechster = time + 2;
+         next;
+      }
+   }
+   elsif ($voll) { pause(0.05) }
+
+   if (!$bereit && length($puffer) && length($puffer) >= $o{puffer} * SEKUNDE)
+   {
+      $bereit = 1;
+      if ($chef) { loesche('fehler'); setze('bereit') }
+   }
+   elsif ($chef && !$bereit && time - $gestartet > $o{wartezeit} + $o{puffer}) { setze('fehler') }
+
+   # Höchstens 1 Sekunde in der Pipe halten, der Rest bleibt im Puffer
+   if ($bereit && length($puffer) && wartend() < SEKUNDE)
+   {
+      schreibe(substr($puffer, 0, SEKUNDE / 5, ''));
+   }
+}

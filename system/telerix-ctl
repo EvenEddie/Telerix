@@ -51,6 +51,10 @@ case "$1" in
       # Zeilen wie: " telerix-201/sip:sipgate.de   telerix-201   Registered  (exp. 99s)"
       asterisk -rx 'pjsip show registrations' | awk '$1 ~ /^telerix-[0-9]+\// {
          split($1, teile, "/"); print "REG\t" substr(teile[1], 9) "\t" $3 }'
+      for datei in /run/asterisk/telerix-*.fehler
+      do
+         [ -e "$datei" ] && printf 'FEHLER\t%s\n' "$(basename "${datei#*/telerix-}" .fehler)"
+      done
       echo "$channels" | awk -F'!' '$6 == "MusicOnHold" { print "CALL\t" $3 "\t" $7 }'
       ;;
    reset)
@@ -59,6 +63,9 @@ case "$1" in
       do
          [ "$name" == "$2" ] && kill "$pid"
       done
+      # Startet den Stream auch ohne Anrufer kurz und zeigt so, ob er erreichbar ist
+      rm -f "/run/asterisk/telerix-$2.fehler"
+      touch "/run/asterisk/telerix-$2.start"
       exit 0
       ;;
    reload-moh)

@@ -15,6 +15,7 @@ define('TELERIX_OPTIONEN', [
    'wartezeit' => [15, 5, 60, 'Neu verbinden nach Sekunden ohne Daten'],
    'angleichen' => [0, 0, 1, 'Lautstärke automatisch angleichen'],
    'telefonfilter' => [0, 0, 1, 'Telefonfilter (200–3400 Hz)'],
+   'dauerbetrieb' => [0, 0, 1, 'Auch ohne Anrufer weiterlaufen lassen'],
 ]);
 
 /* Meldung, die dem Benutzer angezeigt werden darf */
@@ -183,7 +184,10 @@ max_retries=1000000
 auth_rejection_permanent=no
 
 CONF;
-      $ext .= "exten = $id,1,Ringing()\nsame = n,Answer()\nsame = n,Wait(1)\n";
+      $ext .= "exten = $id,1,Ringing()\n"
+         // Der Stream läuft nur für Anrufer. Beim ersten klingelt es, bis er bereit ist.
+         . "same = n,Set(GROUP(telerix)=$n[schleife])\nsame = n,System(/usr/local/bin/telerix-stream warten $n[schleife])\n"
+         . "same = n,Answer()\nsame = n,Wait(1)\n";
       if ($n['ansage'])
       {
          $ext .= "same = n,Playback(tx/willkommen-gottesdienst)\nsame = n,Wait(1)\n";
@@ -374,7 +378,7 @@ function tx_anrufer_gruppen()
 function tx_status($daten)
 {
    $zeilen = tx_ctl('status');
-   $laeuft = $reg = $proSchleife = $proNummer = [];
+   $laeuft = $gestoert = $reg = $proSchleife = $proNummer = [];
    $asterisk = false;
    foreach ($zeilen ?? [] as $zeile)
    {
@@ -383,6 +387,7 @@ function tx_status($daten)
       {
          case 'ASTERISK': $asterisk = $f[1] === 'up'; break;
          case 'STREAM': $laeuft[$f[1]] = $f[2]; break;
+         case 'FEHLER': $gestoert[$f[1]] = true; break;
          case 'REG': $reg[$f[1]] = $f[2]; break;
          case 'CALL':
             $proNummer[$f[1]] = ($proNummer[$f[1]] ?? 0) + 1;
@@ -393,10 +398,13 @@ function tx_status($daten)
    $aus = ['schleifen' => [], 'nummern' => []];
    foreach ($daten['schleifen'] as $name => $s)
    {
-      $an = isset($laeuft[$name]);
+      if ($zeilen === null) [$text, $art] = ['kein Zugriff', 'fehler'];
+      elseif (!$asterisk) [$text, $art] = ['Asterisk aus', 'fehler'];
+      elseif (isset($gestoert[$name])) [$text, $art] = ['Stream nicht erreichbar', 'fehler'];
+      elseif (isset($laeuft[$name])) [$text, $art] = ['läuft seit ' . tx_dauer($laeuft[$name]), 'ok'];
+      else [$text, $art] = ['wartet auf Anrufer', 'aus'];
       $aus['schleifen'][$name] = [
-         $zeilen === null ? 'kein Zugriff' : ($an ? 'läuft seit ' . tx_dauer($laeuft[$name]) : 'inaktiv'),
-         $zeilen === null ? 'fehler' : ($an ? 'ok' : 'aus'),
+         $text, $art,
          tx_anrufer($proSchleife[$name] ?? 0)];
    }
    foreach ($daten['nummern'] as $id => $n)

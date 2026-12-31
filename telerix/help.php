@@ -10,9 +10,9 @@ include('./layout/navbar.php');
    <p>Jede SIP-ID darf nur in einer Anlage eingetragen sein. Nehmen zwei Anlagen dieselbe Nummer an, ist der Ton mal da und mal nicht.</p>
 </details>
 <details class="tx-karte">
-   <summary>Was bedeuten „fehlgeschlagen“ und „inaktiv“?</summary>
+   <summary>Was bedeuten die Zustände?</summary>
    <p>„fehlgeschlagen“ bei einer Rufnummer heißt, dass der Anbieter SIP-ID oder Passwort nicht akzeptiert oder unter dem eingetragenen Registrar nicht antwortet.</p>
-   <p>Bleibt eine Warteschleife „inaktiv“, ist ihre Stream-URL nicht erreichbar.</p>
+   <p>„wartet auf Anrufer“ bei einer Warteschleife ist normal: Der Stream läuft nur, solange jemand zuhört. „Stream nicht erreichbar“ heißt, dass die Stream-URL keinen Ton liefert.</p>
 </details>
 <details class="tx-karte">
    <summary>Was tun, wenn der Ton aussetzt oder der Anruf abbricht?</summary>
