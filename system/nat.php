@@ -6,6 +6,7 @@
  * Die Bestätigung des Anrufs kommt dann nicht an, und Asterisk legt nach 32
  * Sekunden auf. Gefragt wird der eingetragene SIP-Anbieter: er schreibt in seine
  * Antwort, von welcher Adresse die Anfrage kam (received=, RFC 3581).
+ * Fehlt die Angabe, hilft ein STUN-Server, möglichst der des Anbieters.
  *
  * Rückgabewert: 0 = unverändert, 10 = geändert, 1 = Fehler
  */
@@ -36,7 +37,7 @@ function aufloesen($registrar)
    return filter_var($ip, FILTER_VALIDATE_IP) ? [$ip, (int)$port] : null;
 }
 
-/* Liefert [eigene Adresse, vom Anbieter gesehene Adresse] oder null ohne Antwort */
+/* Liefert [eigene Adresse, vom Anbieter gesehene Adresse oder null] oder null ohne Antwort */
 function fragen($ip, $port, $benutzer, $host)
 {
    $s = @stream_socket_client("udp://$ip:$port", $nr, $text, 2);
@@ -62,7 +63,41 @@ function fragen($ip, $port, $benutzer, $host)
       if (preg_match('/^SIP\/2\.0 /', $antwort))
       {
          preg_match('/^(?:Via|v)\s*:[^\r\n]*?;\s*received=([0-9.]+)/mi', $antwort, $m);
-         return [$eigene, $m[1] ?? $eigene];
+         return [$eigene, $m[1] ?? null];
+      }
+   }
+   return null;
+}
+
+/* Fragt einen STUN-Server (RFC 5389) nach der öffentlichen Adresse */
+function stun($anbieter)
+{
+   $server = [];
+   foreach (@dns_get_record("_stun._udp.$anbieter", DNS_SRV) ?: [] as $srv)
+   {
+      $server[] = [$srv['target'], $srv['port']];
+   }
+   $server[] = ["stun.$anbieter", 3478];
+   $server[] = ['stun.sipgate.net', 3478];
+   $server[] = ['stun.sipgate.net', 10000];
+   foreach ($server as [$host, $port])
+   {
+      $ip = gethostbyname($host);
+      if (!filter_var($ip, FILTER_VALIDATE_IP) || !($s = @stream_socket_client("udp://$ip:$port", $nr, $text, 2))) continue;
+      stream_set_timeout($s, 2);
+      $kopf = pack('N', 0x2112A442) . random_bytes(12);
+      fwrite($s, pack('nn', 1, 0) . $kopf);
+      $a = (string)@fread($s, 2000);
+      if (strlen($a) < 20 || substr($a, 0, 2) !== "\x01\x01" || substr($a, 4, 16) !== $kopf) continue;
+      for ($i = 20; $i + 12 <= strlen($a); $i += 4 + (($laenge + 3) & ~3))
+      {
+         ['typ' => $typ, 'laenge' => $laenge] = unpack('ntyp/nlaenge', $a, $i);
+         // Familie 1 = IPv4; 0x0020 ist mit dem festen Wert verschlüsselt, 0x0001 nicht
+         if (($typ === 0x0020 || $typ === 0x0001) && ord($a[$i + 5]) === 1)
+         {
+            $wert = substr($a, $i + 8, 4);
+            return [inet_ntop($typ === 0x0020 ? $wert ^ substr($kopf, 0, 4) : $wert), $host];
+         }
       }
    }
    return null;
@@ -70,7 +105,7 @@ function fragen($ip, $port, $benutzer, $host)
 
 $daten = json_decode((string)@file_get_contents("$ordner/config.json"), true);
 $adresse = null;
-$beantwortet = false;
+$unklar = false;
 // Jeden Anbieter nur einmal fragen
 foreach (array_column($daten['nummern'] ?? [], null, 'registrar') as $n)
 {
@@ -78,29 +113,37 @@ foreach (array_column($daten['nummern'] ?? [], null, 'registrar') as $n)
    if (!$ziel)
    {
       echo "$n[registrar]: Name nicht auflösbar\n";
+      $unklar = true;
       continue;
    }
    if (!oeffentlich($ziel[0]))
    {
       echo "$n[registrar]: liegt im eigenen Netz ($ziel[0]), keine öffentliche Adresse nötig\n";
-      $beantwortet = true;
       continue;
    }
    $r = fragen($ziel[0], $ziel[1], $n['benutzer'], preg_replace('/:.*/', '', $n['registrar']));
-   if (!$r)
+   [$eigene, $gesehen] = $r ?? ['unbekannt', null];
+   $quelle = 'beim Anbieter';
+   if ($gesehen === null && !oeffentlich($eigene))
    {
-      echo "$n[registrar]: keine Antwort von $ziel[0]:$ziel[1]\n";
-      continue;
+      // Der Anbieter gibt keine Auskunft
+      if (!$st = stun(preg_replace('/:.*/', '', $n['registrar'])))
+      {
+         echo "$n[registrar]: Anbieter nennt keine öffentliche Adresse, und kein STUN-Server antwortet\n";
+         $unklar = true;
+         continue;
+      }
+      [$gesehen, $quelle] = [$st[0], "laut $st[1]"];
    }
-   $beantwortet = true;
-   echo "$n[registrar]: eigene Adresse $r[0], beim Anbieter sichtbar als $r[1]\n";
-   if ($r[0] !== $r[1] && oeffentlich($r[1]))
+   $gesehen = $gesehen ?? $eigene;
+   echo "$n[registrar]: eigene Adresse $eigene, $quelle sichtbar als $gesehen\n";
+   if ($eigene !== $gesehen && oeffentlich($gesehen))
    {
-      $adresse = $r[1];
+      $adresse = $gesehen;
       break;
    }
 }
-if (!$beantwortet)
+if (!$adresse && $unklar)
 {
    // Bei einer Störung die letzte bekannte Adresse behalten
    exit(0);

@@ -24,6 +24,13 @@ do
 done
 }
 
+# Sonst bliebe bis zur nächsten Verlängerung die alte Adresse beim Anbieter
+function neu_anmelden()
+{
+sleep 1
+asterisk -rx 'pjsip send register *all' > /dev/null
+}
+
 case "$1" in
    status)
       stream_pids | while read -r pid name
@@ -57,13 +64,20 @@ case "$1" in
       php /usr/local/lib/telerix/nat.php
       if [ $? -eq 10 ]
       then
-         echo "Adresse geändert, lade neu"
+         echo "Adresse geändert, melde Rufnummern neu an"
          asterisk -rx 'pjsip reload' > /dev/null
+         neu_anmelden
       fi
       ;;
    reload-sip)
       php /usr/local/lib/telerix/nat.php > /dev/null
-      asterisk -rx 'dialplan reload' && asterisk -rx 'pjsip reload'
+      nat=$?
+      asterisk -rx 'dialplan reload' && asterisk -rx 'pjsip reload' || exit 1
+      if [ "$nat" -eq 10 ]
+      then
+         neu_anmelden
+      fi
+      exit 0
       ;;
    *)
       sed -n '2,7p' "$0" >&2

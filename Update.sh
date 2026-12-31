@@ -152,6 +152,8 @@ function update_webinterface()
    else
       /usr/local/sbin/telerix-ctl reload-moh
       /usr/local/sbin/telerix-ctl reload-sip
+      # setup_warteschleifen kann die öffentliche Adresse geändert haben
+      asterisk -rx 'pjsip send register *all' > /dev/null
    fi
 }
 
