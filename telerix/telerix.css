@@ -68,3 +68,7 @@ a.tx-knopf { display: inline-flex; align-items: center; text-decoration: none; }
 .tx details.tx-karte { margin: 0 0 14px; }
 .tx details.tx-karte > summary { padding: 0; font-size: 17px; font-weight: 700; }
 .tx details.tx-karte > p { margin-top: 10px; }
+.tx h3 { margin: 0; font-size: 17px; font-weight: 700; overflow-wrap: anywhere; }
+.tx-gruppe { margin-top: 14px; padding-top: 14px; border-top: 1px solid #e0e0dc; }
+.tx-liste li { display: flex; justify-content: space-between; gap: 12px; }
+.tx-liste li .tx-klein { flex: none; }

@@ -17,11 +17,8 @@ include('./layout/navbar.php');
 <main class="tx">
 <h1>Übersicht</h1>
 <?php tx_meldung($meldung) ?>
-<section class="tx-karte">
-   <div class="tx-kopf"><h2>Aktuelle Zuhörer</h2><span class="tx-pille tx-ok"><?= (int)exec('./show_how_much_callers.sh') ?></span></div>
-   <ul class="tx-liste">
-<?php passthru('./show_caller_numbers.sh') ?>
-   </ul>
+<section class="tx-karte" data-nachladen="anrufer.php">
+<?php include('anrufer.php') ?>
 </section>
 
 <section class="tx-karte">

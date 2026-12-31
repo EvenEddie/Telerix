@@ -4,13 +4,7 @@ require_once('lib/telerix.php');
 $meldung = $_SESSION['meldung'] ?? null;
 unset($_SESSION['meldung']);
 
-$eintraege = [];
-foreach (@file('uploads/nummernsammlung.ns', FILE_IGNORE_NEW_LINES | FILE_SKIP_EMPTY_LINES) ?: [] as $zeile)
-{
-   $nummer = preg_replace('/[^0-9]/', '', $zeile);
-   $name = trim(preg_replace('/[0-9]/', '', $zeile));
-   if ($nummer !== '' || $name !== '') $eintraege[] = [$name, $nummer];
-}
+$eintraege = tx_nummernliste();
 include('./layout/navbar.php');
 ?>
 <main class="tx">
