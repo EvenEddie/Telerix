@@ -237,8 +237,8 @@ function spezial_config_a()
    echo "Shutdown entfernen"
    sudo sed -i '/sudo shutdown now/d' /var/www/html/shutdown.php
    sudo echo "/* Shutdown entfernt*/" >> /var/www/html/shutdown.php
-   sudo echo "/*  Folgenden Text in die zweite Zeile eintragen:  */" >> /var/www/html/shutdown.php
-   sudo echo "/*  \$a = system('sudo shutdown now -f -h -P')    */;" >> /var/www/html/shutdown.php
+   sudo echo "/*  Folgenden Text nach der Zeile mit \$code = 1 eintragen:  */" >> /var/www/html/shutdown.php
+   sudo echo "/*  exec('sudo shutdown now -f -h -P', \$aus, \$code);    */" >> /var/www/html/shutdown.php
    sudo echo "/*  Damit wird die Aktion rückgänig gemacht.      */" >> /var/www/html/shutdown.php
 }
 

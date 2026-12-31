@@ -5,6 +5,7 @@
 #   telerix-ctl reload-moh     Warteschleifen neu laden
 #   telerix-ctl reload-sip     Rufnummern und Wählplan neu laden
 #   telerix-ctl nat            öffentliche Adresse beim Anbieter erfragen
+#   telerix-ctl test           einen Anruf aufzeichnen und auswerten
 PATH=/usr/sbin:/usr/bin:/sbin:/bin
 
 # Gibt "PID NAME" für jede laufende Schleife aus
@@ -25,8 +26,11 @@ done
 }
 
 # Sonst bliebe bis zur nächsten Verlängerung die alte Adresse beim Anbieter
+# Asterisk meldet dabei erst ab: ein laufendes Gespräch könnte der Anbieter dann
+# beenden. In dem Fall gilt die neue Adresse ab der nächsten Verlängerung.
 function neu_anmelden()
 {
+asterisk -rx 'core show channels concise' | grep -q '^PJSIP/' && return
 sleep 1
 asterisk -rx 'pjsip send register *all' > /dev/null
 }
@@ -69,18 +73,23 @@ case "$1" in
          neu_anmelden
       fi
       ;;
+   test)
+      exec php /usr/local/lib/telerix/anruftest.php "$2"
+      ;;
    reload-sip)
-      php /usr/local/lib/telerix/nat.php > /dev/null
-      nat=$?
       asterisk -rx 'dialplan reload' && asterisk -rx 'pjsip reload' || exit 1
-      if [ "$nat" -eq 10 ]
+      # Erst nach dem Laden: der Port wird über die neuen Einträge ermittelt
+      sleep 1
+      php /usr/local/lib/telerix/nat.php > /dev/null
+      if [ $? -eq 10 ]
       then
+         asterisk -rx 'pjsip reload' > /dev/null
          neu_anmelden
       fi
       exit 0
       ;;
    *)
-      sed -n '2,7p' "$0" >&2
+      sed -n '2,8p' "$0" >&2
       exit 2
       ;;
 esac

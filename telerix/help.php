@@ -1,96 +1,41 @@
 <?php
-   require('checklogin.php');
-   include('./layout/navbar.php');
+require('checklogin.php');
+include('./layout/navbar.php');
 ?>
-
-<div class="w3-container w3-padding-32" style="background-color: #d4e1ff">
-  <div class="w3-content w3-white" style="max-width:980px">
-
- <!-- Optionen Panel Begin-->
- <div class="w3-panel w3-card-4 w3-blue">
-  <h3 style="color: #ffffff">Hilfe</h3>
-
-
-
-<!-- Frage 01 -->
-<button onclick="klappmenu('Frage1')" class="w3-button w3-block w3-left-align w3-light-blue">
-<h6>Wie kann ich zur Weiterentwicklung von TELERIX beitragen?</h6></button>
-
-<div id="Frage1" class="w3-hide w3-container w3-light-blue">
-  <p>Wenn du C, PHP oder Bashskripte programmieren kannst, oder dich mit Asterisk, HTML, CSS oder Regex auskennst,
-     kannst du dich gern im &ouml;ffentlichen Repository an der Entwicklung beteiligen. <br />Die Repositories f&uuml;r 
-     Telerix findest du unter folgendem GitHub-Account: <a href="https://github.com/beni1993" target="_blank">github.com/beni1993</a> </p>
-  <p>Wenn du mich kennst, kannst du gerne auch Verbesserungsvorschl&auml;ge und Kritik weitergeben.</p>
-</div>
-<!-- End -->
-<br />
-
-<!-- Frage 02 -->
-<button onclick="klappmenu('Track2')" class="w3-button w3-block w3-left-align w3-light-blue">
-<h6>Auf welchen Plattformen l&auml;uft TELERIX?</h6></button>
-
-<div id="Track2" class="w3-hide w3-container w3-light-blue">
-  <p>&bull; Ubuntu 18.04.4 LTS</p>
-  <p>&bull; Ubuntu Server 18.04.4 LTS</p>
-  <p>und vermutlich auf den meisten Debianbasierenden Systemen</p>
-</div>
-<!-- End -->
-<br />
-
-<!-- Frage 03 -->
-<button onclick="klappmenu('Track3')" class="w3-button w3-block w3-left-align w3-light-blue">
-<h6>Wie kann ich TELERIX installieren?</h6></button>
-
-<div id="Track3" class="w3-hide w3-container w3-light-blue">
-  <p>Software zum herunterladen und entpacken  mit folgendem Befehl im Terminal installieren:<br />
-  <i><b>sudo apt install unzip wget</b></i></p>
-  <p>Das Repository mit folgendem Befehl herunterladen:<br />
-  <i><b>sudo wget https://github.com/beni1993/Telerix/archive/master.zip</b></i></p>
-  <p>Die heruntergeladene Zip-Datei entpacken<br />
-  <i><b>sudo unzip master.zip</b></i></p>
-  <p>Die Ausführung der Skripts in dem entpackten Ordner erlauben<br />
-  <i><b>sudo chmod 777 -R ./Telerix-master</b></i></p>
-  <p>Installation starten<br />
-  <i><b>sudo ./Telerix-master/Install.sh</b></i></p>
-  <p>Alle weitere Schritte zur Konfiguration beschreibt die Installation.</p>
-</div>
-<!-- End -->
-<br />
-
-<!-- Frage 04 -->
-<button onclick="klappmenu('Frage 04')" class="w3-button w3-block w3-left-align w3-light-blue">
-<h6>Wie richte ich mehrere Rufnummern und Warteschleifen ein?</h6></button>
-
-<div id="Frage 04" class="w3-hide w3-container w3-light-blue">
-  <p>Lege unter <a href="warteschleifen.php">Warteschleifen</a> f&uuml;r jeden Stream eine Schleife an.
-     Trage danach unter <a href="rufnummern.php">Rufnummern</a> jedes SIP-Konto ein und w&auml;hle aus,
-     welche Schleife die Anrufer h&ouml;ren.</p>
-  <p>&bdquo;fehlgeschlagen&ldquo; bei einer Rufnummer hei&szlig;t, dass der Anbieter SIP-ID oder Passwort nicht akzeptiert
-     oder unter dem eingetragenen Registrar nicht antwortet.
-     Bleibt eine Warteschleife &bdquo;inaktiv&ldquo;, ist ihre Stream-URL nicht erreichbar.</p>
-</div>
-<!-- End -->
-
-<br /> <!-- Unten Platz schaffen -->
-
-</div>
-<script>
-function klappmenu(id) {
-  var x = document.getElementById(id);
-  if (x.className.indexOf("w3-show") == -1) {
-    x.className += " w3-show";
-  } else {
-    x.className = x.className.replace(" w3-show", "");
-  }
-}
-</script>
-
- </div>
-  <!-- Optionen Panel End-->
- </div> 
-  </div>
-</div>
-
-<?php
-   include('./layout/footer.php');
-?>
+<main class="tx">
+<h1>Hilfe</h1>
+<details class="tx-karte">
+   <summary>Wie richte ich mehrere Rufnummern und Warteschleifen ein?</summary>
+   <p>Lege unter <a href="warteschleifen.php">Warteschleifen</a> für jeden Stream eine Schleife an. Trage danach unter <a href="rufnummern.php">Rufnummern</a> jedes SIP-Konto ein und wähle aus, welche Schleife die Anrufer hören.</p>
+   <p>Jede SIP-ID darf nur in einer Anlage eingetragen sein. Nehmen zwei Anlagen dieselbe Nummer an, ist der Ton mal da und mal nicht.</p>
+</details>
+<details class="tx-karte">
+   <summary>Was bedeuten „fehlgeschlagen“ und „inaktiv“?</summary>
+   <p>„fehlgeschlagen“ bei einer Rufnummer heißt, dass der Anbieter SIP-ID oder Passwort nicht akzeptiert oder unter dem eingetragenen Registrar nicht antwortet.</p>
+   <p>Bleibt eine Warteschleife „inaktiv“, ist ihre Stream-URL nicht erreichbar.</p>
+</details>
+<details class="tx-karte">
+   <summary>Was tun, wenn der Ton aussetzt oder der Anruf abbricht?</summary>
+   <p>Setzt der Ton aus, stelle bei der Warteschleife unter „ffmpeg-Optionen“ einen größeren Puffer ein.</p>
+   <p>Bricht der Anruf ab, starte auf der Anlage diesen Befehl als root und ruf dann an. Er zeigt, wer den Anruf beendet und warum:</p>
+   <pre class="tx-code">telerix-ctl test</pre>
+</details>
+<details class="tx-karte">
+   <summary>Auf welchen Plattformen läuft TELERIX?</summary>
+   <p>Auf Ubuntu ab 22.04 LTS, auch in einem Proxmox-LXC-Container.</p>
+</details>
+<details class="tx-karte">
+   <summary>Wie installiere oder aktualisiere ich TELERIX?</summary>
+   <p>Installation, als root:</p>
+   <pre class="tx-code">apt update && apt install -y sudo curl git
+git clone https://github.com/EvenEddie/Telerix.git
+cd Telerix && ./Install.sh</pre>
+   <p>Aktualisieren, im selben Ordner:</p>
+   <pre class="tx-code">git pull && ./Update.sh</pre>
+</details>
+<details class="tx-karte">
+   <summary>Wie kann ich zur Weiterentwicklung beitragen?</summary>
+   <p>Wenn du C, PHP oder Bash programmierst oder dich mit Asterisk, HTML oder CSS auskennst, kannst du dich im öffentlichen Repository beteiligen: <a href="https://github.com/EvenEddie/Telerix" target="_blank" rel="noopener">github.com/EvenEddie/Telerix</a>. Das ursprüngliche Projekt stammt von <a href="https://github.com/beni1993" target="_blank" rel="noopener">github.com/beni1993</a>.</p>
+</details>
+</main>
+<?php include('./layout/footer.php'); ?>

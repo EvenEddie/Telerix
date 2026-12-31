@@ -1,3 +1,2 @@
 #!/bin/bash
-out=$(sudo asterisk -rx 'hangup request all')
-
+sudo asterisk -rx 'channel request hangup all'

@@ -1,72 +1,48 @@
 <?php
-   require('checklogin.php');
-   include('./layout/navbar.php');
+require('checklogin.php');
+require_once('lib/telerix.php');
+$meldung = $_SESSION['meldung'] ?? null;
+unset($_SESSION['meldung']);
+
+/* Ein Knopf je Aktion: [Datei, Beschriftung, Rückfrage, rot] */
+$aktionen = [
+   ['hangup_all.php', 'Alle Anrufer auflegen', 'Alle Anrufer auflegen?', false],
+   ['asterisk_restart.php', 'Asterisk neu starten', 'Asterisk neu starten? Alle bestehenden Verbindungen werden damit unterbrochen.', false],
+   ['asterisk_service_restart.php', 'Asterisk-Dienst neu starten', 'Asterisk-Dienst neu starten? Alle bestehenden Verbindungen werden damit unterbrochen.', false],
+   ['reboot.php', 'Anlage neu starten', 'Die ganze Anlage neu starten?', true],
+   ['shutdown.php', 'Anlage herunterfahren', 'Die Anlage herunterfahren? Sie lässt sich danach nicht über das Webinterface einschalten.', true],
+];
+include('./layout/navbar.php');
 ?>
-<div class="w3-container w3-padding-32" style="background-color: #d4e1ff">
-  <div class="w3-content" style="max-width:980px">
-
-  <!-- Optionen Panel Begin-->
-  <div class="w3-panel w3-card-4 w3-blue">
-  <h3 style="color: #ffffff">Optionen</h3>
-  <!-- Buttonbar begin -->
-  <div class="w3-bar">
-  <a href="hangup_all.php" onclick="if(!confirm('Alle Anrufer auflegen?')) return false;"
-     <button class="w3-button w3-dark-gray w3-round" style="margin-bottom: 5px">Alle Anrufer auflegen</button>
-  </a>
-  <a href="asterisk_restart.php" onclick="if(!confirm('Asterisk neu starten? Alle bestehenden Verbindungen werden damit unterbrochen.')) return false;"
-     <button class="w3-button w3-dark-gray w3-round w3-padding" style="margin-bottom: 5px">Asterisk neu starten</button>
-  </a>
-   <a href="asterisk_service_restart.php" onclick="if(!confirm('Asterisk Service neu starten? Alle bestehenden Verbindungen werden damit unterbrochen.')) return false;"
-     <button class="w3-button w3-dark-gray w3-round" style="margin-bottom: 5px">Asterisk Service neu starten</button>
-  </a>
-  <a href="reboot.php"onclick="if(!confirm('Server neustarten?')) return false;"
-     <button class="w3-button w3-dark-gray w3-round" style="margin-bottom: 5px">Anlage neu starten</button>
-  </a>
-  <a href="shutdown.php" onclick="if(!confirm('Server herunterfahren?')) return false;"
-     <button class="w3-button w3-dark-gray w3-round" style="margin-bottom: 5px">Anlage herunterfahren</button>
-  </a>
-  </div>
-  <br />
-  <br/>
- </div>
-  <!-- Optionen Panel End-->
-
-  <!-- Streamübersichtkasten begin -->
-  <div class="w3-panel w3-card-4 w3-blue">
-  <h3 style="color: #ffffff">Internetradiostreams</h3>
-  <!-- Streamliste begin -->
-  <ul class="w3-ul w3-center">
-  <?php
-    $out=system("./show_internetstreams.sh");
-  ?>
-  </ul>
-  <br />
-  <!-- Streamliste end -->
-  </div>
-  <!-- Streamübersichtkasten end -->
- 
- <div class="w3-panel w3-card-4 w3-blue">
-  <h3 style="color: #ffffff">Aktuelle Zuh&oumlrer</h3>
- 
-  <!-- Zuhoererliste begin -->
-  <div class="w3-panel w3-light-gray" >
-  <ul class="w3-ul w3-center">
-  <?php
-     $out=system("./show_caller_numbers.sh");
-  ?>
+<main class="tx">
+<h1>Übersicht</h1>
+<?php tx_meldung($meldung) ?>
+<section class="tx-karte">
+   <div class="tx-kopf"><h2>Aktuelle Zuhörer</h2><span class="tx-pille tx-ok"><?= (int)exec('./show_how_much_callers.sh') ?></span></div>
+   <ul class="tx-liste">
+<?php passthru('./show_caller_numbers.sh') ?>
    </ul>
-   </div>  
-   <!-- Zuhoererliste end -->
+</section>
 
-   <div class="w3-panel w3-light-blue" style="border-radius: 5px">
-   <p>Zuh&oumlrer: <?php system("./show_how_much_callers.sh"); ?></p>
-   </div>  
-</div> 
+<section class="tx-karte">
+   <h2>Internetradiostreams</h2>
+   <div class="tx-tabelle">
+   <table>
+      <thead><tr><th>Stream</th><th>Zuhörer</th><th>max. Zuhörer</th></tr></thead>
+      <tbody>
+<?php passthru('./show_internetstreams.sh') ?>
+      </tbody>
+   </table>
+   </div>
+</section>
 
-</div> 
-
-  </div>
-</div> 
-<?php
-   include('./layout/footer.php');
-?>
+<section class="tx-karte">
+   <h2>Steuerung</h2>
+   <div class="tx-knoepfe">
+<?php foreach ($aktionen as [$datei, $text, $frage, $rot]): ?>
+      <form method="post" action="<?= $datei ?>" data-frage="<?= h($frage) ?>"><input type="hidden" name="token" value="<?= h(tx_token()) ?>"><button class="tx-knopf<?= $rot ? ' tx-rot' : '' ?>"><?= h($text) ?></button></form>
+<?php endforeach ?>
+   </div>
+</section>
+</main>
+<?php include('./layout/footer.php'); ?>

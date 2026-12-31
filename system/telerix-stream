@@ -1,14 +1,37 @@
 #!/bin/bash
 # Wird von Asterisk (musiconhold, mode=custom) je Warteschleife gestartet.
 # Aufruf: telerix-stream NAME
-# Die Adresse steht in einer Datei, damit sie nie durch eine Shell läuft.
+# Adresse und Optionen stehen in einer Datei, damit sie nie durch eine Shell
+# laufen: erste Zeile die Adresse, danach option=zahl.
 name="$1"
 [[ "$name" =~ ^[a-z0-9_-]{1,40}$ ]] || exit 1
-url=$(head -n1 "${TELERIX_DATA:-/var/lib/telerix}/streams/$name") || exit 1
+datei="${TELERIX_DATA:-/var/lib/telerix}/streams/$name"
+url=$(head -n1 "$datei") || exit 1
 [[ "$url" =~ ^https?:// ]] || exit 1
 
+puffer=5 lautstaerke=0 angleichen=0 telefonfilter=0 wartezeit=15
+while IFS='=' read -r option wert
+do
+   [[ "$wert" =~ ^-?[0-9]{1,2}$ ]] || continue
+   case "$option" in
+      puffer|lautstaerke|angleichen|telefonfilter|wartezeit) printf -v "$option" '%s' "$wert" ;;
+   esac
+done < <(tail -n +2 "$datei")
+
+filter=""
+[ "$telefonfilter" == 1 ] && filter+="highpass=f=200,lowpass=f=3400,"
+[ "$angleichen" == 1 ] && filter+="dynaudnorm=f=250:g=11,"
+[ "$lautstaerke" != 0 ] && filter+="volume=${lautstaerke}dB,alimiter=limit=0.95:level=0,"
+filter+="aresample=8000,aformat=sample_fmts=s16:channel_layouts=mono"
+# Die Stille am Anfang füllt den Puffer: So viel Ton liegt danach immer bereit
+[ "$puffer" -gt 0 ] && filter+=",adelay=${puffer}s:all=1"
+
+# Der Puffer ist die Pipe zu Asterisk. Sie fasst normal nur 4 Sekunden, deshalb
+# vergrößert perl sie (F_SETPIPE_SZ = 1031, 16000 Byte je Sekunde).
 # Am Kommentar "telerix:NAME" erkennt telerix-ctl den Prozess wieder.
-exec ffmpeg -nostdin -loglevel error \
+exec perl -e 'my $s = shift; fcntl(STDOUT, 1031, $s + 0) if $s > 65536; exec @ARGV or exit 1' \
+   $(( (puffer + 2) * 16000 )) \
+   ffmpeg -nostdin -loglevel error \
    -protocol_whitelist http,https,tcp,tls,crypto,httpproxy \
-   -rw_timeout 15000000 -reconnect 1 -reconnect_streamed 1 -reconnect_delay_max 5 \
-   -i "$url" -vn -metadata "comment=telerix:$name" -ac 1 -ar 8000 -f s16le -
+   -rw_timeout "${wartezeit}000000" -reconnect 1 -reconnect_streamed 1 -reconnect_delay_max 5 \
+   -i "$url" -vn -af "$filter" -metadata "comment=telerix:$name" -ac 1 -ar 8000 -f s16le -

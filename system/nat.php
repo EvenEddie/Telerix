@@ -103,8 +103,61 @@ function stun($anbieter)
    return null;
 }
 
+function asterisk($befehl)
+{
+   exec('asterisk -rx ' . escapeshellarg($befehl) . ' 2>/dev/null', $zeilen, $code);
+   return $code === 0 ? $zeilen : [];
+}
+
+/*
+ * Router können auch den Port ändern. Welcher Port zu Asterisk gehört, zeigen
+ * nur Antworten auf Anfragen, die Asterisk selbst geschickt hat (rport=).
+ * Liefert [Adresse oder null, Port] oder null.
+ */
+function asterisk_sicht($daten, $registrar)
+{
+   $host = preg_replace('/:.*/', '', $registrar);
+   $anbieter = array_values(array_unique(array_column($daten['nummern'], 'registrar')));
+   $versuche = ['pjsip qualify telerix-halten-' . array_search($registrar, $anbieter, true)];
+   if (!preg_grep('/^PJSIP\//', asterisk('core show channels concise'))
+      && strpos((string)@file_get_contents($GLOBALS['datei']), '; Port erkannt') === false)
+   {
+      // Manche Anbieter beantworten OPTIONS nicht. Eine neue Anmeldung
+      // stört kurz, deshalb nur, solange noch kein Port bekannt ist.
+      $versuche[] = 'pjsip send register telerix-' . array_search($registrar, array_map(function ($n) { return $n['registrar']; }, $daten['nummern']), true);
+   }
+   $fund = null;
+   asterisk('pjsip set history clear');
+   asterisk('pjsip set history on');
+   foreach ($versuche as $befehl)
+   {
+      asterisk($befehl);
+      for ($i = 0; $i < 6 && !$fund; $i++)
+      {
+         usleep(500000);
+         foreach (asterisk('pjsip show history') as $zeile)
+         {
+            if (!preg_match('/^(\d+)\s.*<==\s+\S+\s+SIP\/2\.0 /', $zeile, $m)) continue;
+            $text = implode("\n", asterisk('pjsip show history entry ' . (int)$m[1]));
+            // Am Namen erkennen, nicht an der Adresse: große Anbieter haben mehrere Server
+            if (!preg_match('/^(?:To|t)\s*:[^\r\n]*[@:]' . preg_quote($host, '/') . '[:;>]/mi', $text)) continue;
+            if (preg_match('/^(?:Via|v)\s*:([^\r\n]*)/mi', $text, $via) && preg_match('/;\s*rport=(\d+)/i', $via[1], $p))
+            {
+               $fund = [preg_match('/;\s*received=([0-9.]+)/i', $via[1], $r) ? $r[1] : null, (int)$p[1]];
+            }
+         }
+      }
+      if ($fund) break;
+   }
+   asterisk('pjsip set history off');
+   asterisk('pjsip set history clear');
+   return $fund;
+}
+
 $daten = json_decode((string)@file_get_contents("$ordner/config.json"), true);
 $adresse = null;
+$port = 5060;
+$erkannt = false;
 $unklar = false;
 // Jeden Anbieter nur einmal fragen
 foreach (array_column($daten['nummern'] ?? [], null, 'registrar') as $n)
@@ -140,6 +193,26 @@ foreach (array_column($daten['nummern'] ?? [], null, 'registrar') as $n)
    if ($eigene !== $gesehen && oeffentlich($gesehen))
    {
       $adresse = $gesehen;
+      $sicht = asterisk_sicht($daten, $n['registrar']);
+      if ($sicht)
+      {
+         $adresse = $sicht[0] !== null && oeffentlich($sicht[0]) ? $sicht[0] : $adresse;
+         $port = $sicht[1];
+         $erkannt = true;
+         echo "$n[registrar]: Port 5060 ist außen sichtbar als $port" . ($port === 5060 ? '' : ' (vom Router geändert)') . "\n";
+      }
+      else
+      {
+         // Bekannten Port behalten, solange die Adresse gleich ist
+         $alt = (string)@file_get_contents($datei);
+         if (strpos($alt, "external_signaling_address=$adresse\n") !== false
+            && preg_match('/^external_signaling_port=(\d+)/m', $alt, $m))
+         {
+            $port = (int)$m[1];
+            $erkannt = strpos($alt, "; Port erkannt") !== false;
+         }
+         echo "$n[registrar]: äußerer Port nicht erkennbar, verwende $port\n";
+      }
       break;
    }
 }
@@ -152,7 +225,7 @@ if (!$adresse && $unklar)
 $inhalt = "; Automatisch erzeugt durch TELERIX (telerix-ctl nat)\n";
 if ($adresse)
 {
-   $inhalt .= "external_signaling_address=$adresse\nexternal_media_address=$adresse\n";
+   $inhalt .= "external_signaling_address=$adresse\nexternal_signaling_port=$port\nexternal_media_address=$adresse\n" . ($erkannt ? "; Port erkannt\n" : '');
    foreach (['10.0.0.0/8', '172.16.0.0/12', '192.168.0.0/16', '169.254.0.0/16', '127.0.0.0/8'] as $netz)
    {
       $inhalt .= "local_net=$netz\n";

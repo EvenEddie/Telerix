@@ -29,6 +29,15 @@ $meldung = tx_verarbeiten('warteschleifen.php', [
       });
       return tx_mit_reload("URL von „{$name}“ geändert.", ['reset', $name]);
    },
+   'optionen' => function ($p) {
+      $name = $p['id'] ?? '';
+      $optionen = isset($p['vorgaben']) ? [] : tx_pruefe_optionen($p);
+      tx_aendern(function (&$d) use ($name, $optionen) {
+         schleife_vorhanden($d, $name);
+         $d['schleifen'][$name]['optionen'] = $optionen;
+      });
+      return tx_mit_reload("ffmpeg-Optionen von „{$name}“ gespeichert.", ['reset', $name]);
+   },
    'reset' => function ($p) {
       $name = $p['id'] ?? '';
       schleife_vorhanden(tx_laden(), $name);
@@ -64,12 +73,9 @@ $neu = ($alt['aktion'] ?? '') === 'anlegen' ? $alt : [];
 
 include('./layout/navbar.php');
 ?>
-<link rel="stylesheet" href="telerix.css">
 <main class="tx">
 <h1>Radio-Warteschleifen</h1>
-<?php if ($meldung): ?>
-<p class="tx-meldung<?= $meldung[1] ? ' tx-meldung-fehler' : '' ?>" role="status"><?= h($meldung[0]) ?></p>
-<?php endif ?>
+<?php tx_meldung($meldung) ?>
 
 <?php foreach ($daten['schleifen'] as $name => $s):
    $name = (string)$name;
@@ -90,6 +96,22 @@ include('./layout/navbar.php');
          <button class="tx-knopf tx-haupt">Speichern</button>
       </form>
    </details>
+<?php
+   $fehlerhaft = ($alt['aktion'] ?? '') === 'optionen' && ($alt['id'] ?? '') === $name;
+   $werte = $fehlerhaft ? $alt : tx_optionen($s);
+?>
+   <details<?= $fehlerhaft ? ' open' : '' ?>>
+      <summary>ffmpeg-Optionen</summary>
+      <form method="post"><?= tx_formular('optionen', $name) ?>
+<?php foreach (TELERIX_OPTIONEN as $option => [$vorgabe, $von, $bis, $text]): if ($bis === 1): ?>
+         <label class="tx-haken"><input type="checkbox" name="<?= $option ?>" value="1"<?= !empty($werte[$option]) ? ' checked' : '' ?>> <?= h($text) ?></label>
+<?php else: ?>
+         <label><?= h("$text ($von bis $bis, Vorgabe $vorgabe)") ?><input type="number" name="<?= $option ?>" required min="<?= $von ?>" max="<?= $bis ?>" value="<?= h($werte[$option] ?? '') ?>"></label>
+<?php endif; endforeach ?>
+         <p class="tx-klein">Setzt der Ton aus, hilft ein größerer Puffer. Der Ton kommt dann um diese Zeit verzögert, und nach dem Speichern ist es so lange still.</p>
+         <div class="tx-knoepfe"><button class="tx-knopf tx-haupt">Speichern</button><button class="tx-knopf" name="vorgaben" value="1" formnovalidate>Vorgaben</button></div>
+      </form>
+   </details>
    <p class="tx-klein"><?= tx_zuhoerer('schleifen', $name, $status['schleifen'][$name]) ?> · <?= $nummern ? 'Rufnummern: ' . h(implode(', ', $nummern)) : 'keiner Rufnummer zugeordnet' ?></p>
 </section>
 <?php endforeach ?>
@@ -106,5 +128,4 @@ include('./layout/navbar.php');
 <form method="post"><?= tx_formular('neuladen') ?><button class="tx-knopf">Asterisk-Konfiguration neu laden</button></form>
 <p class="tx-klein">Zurücksetzen beendet nur den ffmpeg-Prozess dieser Schleife; Asterisk startet ihn neu. Beim Anlegen und Löschen starten alle Schleifen kurz neu. Bleibt eine Schleife „inaktiv“, ist ihre URL nicht erreichbar.</p>
 </main>
-<script src="telerix.js"></script>
 <?php include('./layout/footer.php'); ?>

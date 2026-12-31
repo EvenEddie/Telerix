@@ -1,4 +1,12 @@
-// Rückfrage vor dem Löschen
+// Menü auf schmalen Bildschirmen
+document.querySelectorAll('.tx-menue').forEach(function (knopf) {
+  knopf.addEventListener('click', function () {
+    const offen = document.getElementById('tx-nav').classList.toggle('tx-offen');
+    knopf.setAttribute('aria-expanded', offen);
+  });
+});
+
+// Rückfrage vor heiklen Aktionen
 document.querySelectorAll('form[data-frage]').forEach(function (f) {
   f.addEventListener('submit', function (e) {
     if (!confirm(f.dataset.frage)) e.preventDefault();
@@ -27,4 +35,4 @@ async function aktualisieren() {
   } catch (e) { /* nächster Versuch folgt */ }
   setTimeout(aktualisieren, 5000);
 }
-setTimeout(aktualisieren, 2000);
+if (document.querySelector('[data-status]')) setTimeout(aktualisieren, 2000);

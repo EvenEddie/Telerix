@@ -1,8 +1,4 @@
 <?php
 session_start();
-/* Lösche die Session */
 session_destroy();
-
-/* Zeige die index.php */
-include('index.php');
-?>
+header('Location: index.php', true, 303);

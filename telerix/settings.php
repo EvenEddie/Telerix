@@ -1,34 +1,44 @@
 <?php
-   require('checklogin.php');
-   include('./layout/navbar.php');
+require('checklogin.php');
+require_once('lib/telerix.php');
+$meldung = $_SESSION['meldung'] ?? null;
+unset($_SESSION['meldung']);
+
+$eintraege = [];
+foreach (@file('uploads/nummernsammlung.ns', FILE_IGNORE_NEW_LINES | FILE_SKIP_EMPTY_LINES) ?: [] as $zeile)
+{
+   $nummer = preg_replace('/[^0-9]/', '', $zeile);
+   $name = trim(preg_replace('/[0-9]/', '', $zeile));
+   if ($nummer !== '' || $name !== '') $eintraege[] = [$name, $nummer];
+}
+include('./layout/navbar.php');
 ?>
-<div class="w3-container w3-padding-32" style="background-color: #d4e1ff">
-  <div class="w3-content" style="max-width:980px">
-
- <!-- Optionen Panel Begin-->
- <div class="w3-panel w3-card-4 w3-blue">
-  <h3 style="color: #ffffff">Eingetragene Nummern</h3>
-  <?php
-     system("./showlist.sh");
-  ?>
-  <br />
-  <br/>
- </div>
-  <!-- Optionen Panel End-->
-  <br />
-
-  <a href="deletelist.php" onclick="if(!confirm('Die aktuelle Liste unwiederuflich löschen?')) return false;"
-     <button class="w3-button w3-dark-gray w3-round">Aktuelle Liste l&oumlschen</button>
-  </a>
-  <a href="listupload.php"
-     <button class="w3-button w3-dark-gray w3-round">Neue Liste hochladen</button>
-  </a>
-
- </div> 
-
-  </div>
-</div>
-
-<?php
-   include('layout/footer.php');
-?>
+<main class="tx">
+<h1>Nummernliste</h1>
+<?php tx_meldung($meldung) ?>
+<section class="tx-karte">
+   <div class="tx-kopf"><h2>Eingetragene Nummern</h2><span class="tx-pille tx-aus"><?= count($eintraege) ?></span></div>
+   <p class="tx-klein">Steht die Nummer eines Anrufers hier, zeigt die Übersicht seinen Namen an.</p>
+<?php if ($eintraege): ?>
+   <div class="tx-tabelle">
+   <table>
+      <thead><tr><th>Name</th><th>Nummer</th></tr></thead>
+      <tbody>
+<?php foreach ($eintraege as [$name, $nummer]): ?>
+         <tr><td><?= h($name) ?></td><td><?= h($nummer) ?></td></tr>
+<?php endforeach ?>
+      </tbody>
+   </table>
+   </div>
+<?php else: ?>
+   <p>Noch keine Nummern eingetragen.</p>
+<?php endif ?>
+   <div class="tx-knoepfe">
+      <a class="tx-knopf tx-haupt" href="listupload.php">Liste hochladen</a>
+<?php if ($eintraege): ?>
+      <form method="post" action="deletelist.php" data-frage="Die aktuelle Liste unwiderruflich löschen?"><input type="hidden" name="token" value="<?= h(tx_token()) ?>"><button class="tx-knopf tx-rot">Liste löschen</button></form>
+<?php endif ?>
+   </div>
+</section>
+</main>
+<?php include('./layout/footer.php'); ?>

@@ -1,50 +1,46 @@
 <?php
-   require('checklogin.php');
-   include('./layout/navbar.php');
+require('checklogin.php');
+require_once('lib/telerix.php');
+
+$meldung = tx_verarbeiten('listupload.php', [
+   'hochladen' => function () {
+      $d = $_FILES['uploaddatei'] ?? null;
+      if (!$d || !is_string($d['name']) || $d['error'] !== UPLOAD_ERR_OK)
+      {
+         throw new TelerixFehler('Es wurde keine Datei hochgeladen, oder sie ist zu groß.');
+      }
+      // basename() verhindert, dass über Pfadangaben wie "../" aus dem Upload-Ordner ausgebrochen wird
+      $name = preg_replace('/[^A-Za-z0-9._-]/', '_', basename($d['name']));
+      if (!preg_match('/^[^.].*\.(txt|csv)$/i', $name))
+      {
+         throw new TelerixFehler('Bitte eine Datei mit der Endung .txt oder .csv auswählen.');
+      }
+      // createlist.sh sucht nach kleingeschriebenen Endungen
+      $name = substr($name, 0, -4) . strtolower(substr($name, -4));
+      if (!@move_uploaded_file($d['tmp_name'], "uploads/$name"))
+      {
+         throw new TelerixFehler('Die Datei konnte nicht gespeichert werden.');
+      }
+      exec('./createlist.sh 2>/dev/null');
+      return "„{$name}“ hochgeladen. Du kannst weitere Listen hinzufügen.";
+   },
+]);
+include('./layout/navbar.php');
 ?>
-<div class="w3-container w3-padding-32" style="background-color: #d4e1ff">
-  <div class="w3-content" style="max-width:980px">
-
-
-<?php
-if ( $_FILES['uploaddatei']['name']  <> "*.*" )
-{
-    // Datei wurde durch HTML-Formular hochgeladen
-    // und kann nun weiterverarbeitet werden
-    // basename() verhindert, dass über Pfadangaben wie "../" aus dem Upload-Ordner ausgebrochen wird
-    move_uploaded_file (
-         $_FILES['uploaddatei']['tmp_name'] ,
-         'uploads/'. basename($_FILES['uploaddatei']['name']) );
-
-    $ret = system("./createlist.sh");
-    /*echo "<p>Hochladen war erfolgreich: ";
-    $ret = system("/var/www/html/createlist.sh");
-    echo "<a href=settings.php><button>OK</button></a>";*/
-}
-?>
-
-
-<div class="w3-card w3-panel w3-light-blue w3-padding">
-<h3>Telefonnummerliste Upload</h3>
-<h5>Bitte hier eine Liste im txt-Format mit den Telefonnummern hochladen.<br />
-   Nach folgendem beispielhaften Aufbau:<br /></br>Max Mustermann 06011123<br />
-   Erika Muster 0123112323<br />John Doe 0232142312<br /><br /><br />
-   Mehrere Listen sind nacheinander möglich.<br />
-   Neue Listen werden hinten an die bereits vorhandenen angehängt.
-</h5>
-<br />
-</div>
-<form name="uploadformular" enctype="multipart/form-data" action="listupload.php" method="post">
-<input type="file" name="uploaddatei" size="60" maxlength="255" class="w3-button w3-blue">
-<input type="Submit" name="submit" value="Datei hochladen" class="w3-button w3-dark-gray">
-<a href='settings.php'><input type="button" value="Fertig" class="w3-button w3-dark-gray" /></a>
-</form>
-
- </div>
-
-  </div>
-</div>
-
-<?php
-   include('./layout/footer.php');
-?>
+<main class="tx">
+<h1>Nummernliste hochladen</h1>
+<?php tx_meldung($meldung) ?>
+<section class="tx-karte">
+   <h2>Datei auswählen</h2>
+   <p>Textdatei (.txt oder .csv) mit einem Eintrag je Zeile, zum Beispiel:</p>
+   <pre class="tx-code">Max Mustermann 06011123
+Erika Muster 0123112323
+John Doe 0232142312</pre>
+   <form method="post" enctype="multipart/form-data"><?= tx_formular('hochladen') ?>
+      <label>Datei<input type="file" name="uploaddatei" required accept=".txt,.csv"></label>
+      <div class="tx-knoepfe"><button class="tx-knopf tx-haupt">Hochladen</button><a class="tx-knopf" href="settings.php">Fertig</a></div>
+   </form>
+   <p class="tx-klein">Mehrere Listen sind nacheinander möglich, neue werden angehängt. Eine Datei mit gleichem Namen ersetzt die alte.</p>
+</section>
+</main>
+<?php include('./layout/footer.php'); ?>

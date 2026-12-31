@@ -1,3 +1,3 @@
 #!/bin/bash
-out=$(sudo systemctl restart asterisk)
+sudo systemctl restart asterisk
 

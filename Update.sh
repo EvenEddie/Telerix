@@ -153,7 +153,7 @@ function update_webinterface()
       /usr/local/sbin/telerix-ctl reload-moh
       /usr/local/sbin/telerix-ctl reload-sip
       # setup_warteschleifen kann die öffentliche Adresse geändert haben
-      asterisk -rx 'pjsip send register *all' > /dev/null
+      asterisk -rx 'core show channels concise' | grep -q '^PJSIP/' || asterisk -rx 'pjsip send register *all' > /dev/null
    fi
 }
 

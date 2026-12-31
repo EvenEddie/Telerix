@@ -7,6 +7,7 @@ function setup_warteschleifen()
 {
 echo "Installiere ffmpeg"
 apt install ffmpeg -y
+apt install tcpdump -y
 
 echo "Richte Warteschleifen und Rufnummern ein"
 install -m 755 -o root -g root ./system/telerix-stream /usr/local/bin/telerix-stream
@@ -14,7 +15,7 @@ install -m 755 -o root -g root ./system/telerix-ctl /usr/local/sbin/telerix-ctl
 
 # Läuft als root und liegt deshalb außerhalb des Webverzeichnisses
 install -d -m 755 /usr/local/lib/telerix
-install -m 644 -o root -g root ./system/nat.php /usr/local/lib/telerix/nat.php
+install -m 644 -o root -g root ./system/nat.php ./system/anruftest.php /usr/local/lib/telerix/
 install -m 644 -o root -g root ./system/telerix-nat.service ./system/telerix-nat.timer /etc/systemd/system/
 systemctl daemon-reload
 systemctl enable telerix-nat.timer
@@ -47,7 +48,7 @@ fi
 rm -f /var/lib/telerix/sip_register.conf
 chown -R www-data:asterisk /var/lib/telerix
 php /usr/local/lib/telerix/nat.php
-setup_internes_telefon /etc/asterisk
+setup_interne_telefone /etc/asterisk
 patch_asterisk_files /etc/asterisk
 }
 
@@ -79,24 +80,25 @@ systemctl daemon-reload
 systemctl restart apache2
 }
 
-# Übernimmt das interne Telefon 6001 mit seinem bisherigen Passwort aus sip.conf
-function setup_internes_telefon()
+# Entfernt das frühere Testtelefon 6001: sein Passwort stand öffentlich im Repo.
+# Eigene Telefone in pjsip_intern.conf bleiben erhalten.
+function setup_interne_telefone()
 {
-local dir="$1" passwort weitere
-if [ ! -f "$dir/pjsip_intern.conf" ]
+local dir="$1" weitere
+if grep -q '^\[6001\]' "$dir/pjsip_intern.conf" 2>/dev/null
 then
-   cp ./asterisk_scripts/pjsip_intern.conf "$dir/"
+   awk '/^\[/ {weg = ($0 ~ /^\[6001\]/)} !weg' "$dir/pjsip_intern.conf" > "$dir/pjsip_intern.conf.neu"
+   if grep -q '^\[' "$dir/pjsip_intern.conf.neu"
+   then
+      cat "$dir/pjsip_intern.conf.neu" > "$dir/pjsip_intern.conf"
+   else
+      rm "$dir/pjsip_intern.conf"
+   fi
+   rm "$dir/pjsip_intern.conf.neu"
+   echo "Nebenstelle 6001 entfernt"
 fi
 if [ -f "$dir/sip.conf" ] && ! grep -q '^noload *=>* *chan_sip.so' "$dir/modules.conf"
 then
-   passwort=$(awk -F= '/^\[/ {drin = ($0 ~ /^\[6001\]/)} drin && /^secret *=/ {sub(/^[^=]*=>? */, ""); print; exit}' "$dir/sip.conf")
-   if [ -n "$passwort" ]
-   then
-      NEU="$passwort" awk '/^password=/ {print "password=" ENVIRON["NEU"]; next} {print}' \
-         "$dir/pjsip_intern.conf" > "$dir/pjsip_intern.conf.neu"
-      cat "$dir/pjsip_intern.conf.neu" > "$dir/pjsip_intern.conf"
-      rm "$dir/pjsip_intern.conf.neu"
-   fi
    weitere=$(grep -oE '^\[[^]]+\]' "$dir/sip.conf" | grep -vxE '\[(general|authentication|6001)\]' | tr '\n' ' ')
    if [ -n "$weitere" ]
    then
