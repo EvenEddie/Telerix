@@ -43,6 +43,24 @@ Telerix soll eine einfache Lösung bieten, IceCast-Streams z.B von einem Gottesd
    ```
 7. Alle weitere Schritte zur Konfiguration beschreibt die Installation.
 
+## Betrieb in einem Proxmox-LXC-Container
+
+* Ein unprivilegierter Container mit Ubuntu 22.04 oder 24.04 reicht aus. Unter *Optionen → Features* `nesting` einschalten, das braucht das systemd aktueller Ubuntu-Versionen.
+* Asterisk ab Version 21 enthält das hier verwendete `chan_sip` nicht mehr. Deshalb keine neuere Ubuntu-Version als 24.04 nehmen.
+* Dem Container eine feste IP-Adresse geben. Bei eingeschalteter Proxmox-Firewall TCP 80 (Webinterface), UDP 5060 (SIP) und UDP 10000-20000 (RTP) nur soweit nötig freigeben.
+* Vor der Installation in der Container-Konsole als root:
+  ```sh
+  apt update && apt install -y sudo curl wget unzip git
+  ```
+* "Anlage neu starten" und "Anlage herunterfahren" im Webinterface betreffen nur den Container, nicht den Proxmox-Host.
+
+## Mehrere Rufnummern und Warteschleifen
+
+* **Warteschleifen:** je Stream eine Schleife (MP3, AAC, Ogg usw. über http/https). "Zurücksetzen" startet nur diese eine Schleife neu.
+* **Rufnummern:** beliebig viele SIP-Konten, jedes mit eigener Warteschleife und wahlweise mit Begrüßung.
+
+Die Daten liegen in `/var/lib/telerix`. `Update.sh` richtet die Funktion auf bestehenden Anlagen ein und übernimmt den bisherigen Stream und das bisherige SIP-Konto. Die alten Asterisk-Dateien bleiben als `/etc/asterisk/*.vor-telerix` erhalten.
+
 # Alternative Installationsvariante (setzt git vorraus):
 
 1. Repository clonen

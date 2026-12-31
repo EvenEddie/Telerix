@@ -18,6 +18,9 @@ body,h1,h2,h3,h4,h5,h6 {font-family: "Lato", sans-serif}
 .mySlides {display:none}
 .w3-left, .w3-right, .w3-badge {cursor:pointer}
 .w3-badge {height:13px;width:13px;padding:0}
+/* Unter 1200px passen die Menüpunkte nicht nebeneinander */
+@media (max-width: 1199px) {.tx-nav-breit {display:none !important}}
+@media (min-width: 1200px) {.tx-nav-schmal {display:none !important}}
 </style>
 
 <script>
@@ -41,17 +44,21 @@ function togglemenu() {
 <!-- Navbar -->
 <div class="w3-top">
   <div class="w3-bar w3-blue w3-card w3-left-align w3-large">
-    <a class="w3-bar-item w3-button w3-hide-medium w3-hide-large w3-right w3-padding-large w3-hover-white w3-large w3-red" href="javascript:void(0);" onclick="togglemenu()" title="Toggle Navigation Menu"><i class="fa fa-bars"></i></a>
+    <a class="w3-bar-item w3-button tx-nav-schmal w3-right w3-padding-large w3-hover-white w3-large w3-red" href="javascript:void(0);" onclick="togglemenu()" title="Menü" aria-label="Menü">&#9776;</a>
     <a href="start.php" class="w3-bar-item w3-button w3-padding-large w3-light-blue">TELERIX</a>
-    <a href="settings.php" class="w3-bar-item w3-button w3-hide-small w3-padding-large w3-hover-white">Nummerverwaltung</a>
-    <a href="configuration.php" class="w3-bar-item w3-button w3-hide-small w3-padding-large w3-hover-white">Konfiguration</a>
-    <a href="help.php" class="w3-bar-item w3-button w3-hide-small w3-padding-large w3-hover-white">Hilfe</a>
-    <a href="info.php" class="w3-bar-item w3-button w3-hide-small w3-padding-large w3-hover-white">Info</a>
-    <a href="logout.php" class="w3-bar-item w3-button w3-hide-small w3-padding-large w3-hover-red w3-right">Logout</a>
+    <a href="warteschleifen.php" class="w3-bar-item w3-button tx-nav-breit w3-padding-large w3-hover-white">Warteschleifen</a>
+    <a href="rufnummern.php" class="w3-bar-item w3-button tx-nav-breit w3-padding-large w3-hover-white">Rufnummern</a>
+    <a href="settings.php" class="w3-bar-item w3-button tx-nav-breit w3-padding-large w3-hover-white">Nummerverwaltung</a>
+    <a href="configuration.php" class="w3-bar-item w3-button tx-nav-breit w3-padding-large w3-hover-white">Konfiguration</a>
+    <a href="help.php" class="w3-bar-item w3-button tx-nav-breit w3-padding-large w3-hover-white">Hilfe</a>
+    <a href="info.php" class="w3-bar-item w3-button tx-nav-breit w3-padding-large w3-hover-white">Info</a>
+    <a href="logout.php" class="w3-bar-item w3-button tx-nav-breit w3-padding-large w3-hover-red w3-right">Logout</a>
   </div>
 
   <!-- Navbar on small screens -->
-  <div id="navsmall" class="w3-bar-block w3-hide w3-white w3-hide-large w3-hide-medium w3-large">
+  <div id="navsmall" class="w3-bar-block w3-hide w3-white tx-nav-schmal w3-large">
+    <a href="warteschleifen.php" class="w3-bar-item w3-button w3-padding-large">Warteschleifen</a>
+    <a href="rufnummern.php" class="w3-bar-item w3-button w3-padding-large">Rufnummern</a>
     <a href="settings.php" class="w3-bar-item w3-button w3-padding-large">Nummerverwaltung</a>
     <a href="configuration.php" class="w3-bar-item w3-button w3-padding-large">Konfiguration</a>
     <a href="help.php" class="w3-bar-item w3-button w3-padding-large">Hilfe</a>
@@ -63,21 +70,5 @@ function togglemenu() {
 
 
 </div> 
- <!-- Navbar Background -->
-<div>
-  <div class="w3-bar w3-left-align w3-large">
-    <a class="w3-bar-item w3-button w3-hide-medium w3-hide-large w3-right w3-padding-large w3-hover-white w3-large" href="javascript:void(0);" onclick="myFunction()" title="Toggle Navigation Menu"><i class="fa fa-bars"></i></a>
-    <a href="index.html" class="w3-bar-item w3-button w3-padding-large" style="color:#d4e1ff">TELERIX</a>
-
-    <a href="impressum.html" class="w3-bar-item w3-button w3-hide-small w3-padding-large w3-hover-white" style="color:#d4e1ff">>Nummerverwaltung</a>
-    <a href="impressum.html" class="w3-bar-item w3-button w3-hide-small w3-padding-large w3-hover-white" style="color:#d4e1ff">Konfiguration</a>
-    <a href="impressum.html" class="w3-bar-item w3-button w3-hide-small w3-padding-large w3-hover-white" style="color:#d4e1ff">Hilfe</a>
-    <a href="impressum.html" class="w3-bar-item w3-button w3-hide-small w3-padding-large w3-hover-white" style="color:#d4e1ff">Info</a>
-    <a href="impressum.html" class="w3-bar-item w3-button w3-hide-small w3-padding-large w3-hover-white w3-right" style="color:#d4e1ff">Logout</a>
-  </div>
-
-  <!-- Navbar on small screens -->
-  <div id="navDemo" class="w3-bar-block w3-white w3-hide w3-hide-large w3-hide-medium w3-large">
-    <a href="impressum.html" class="w3-bar-item w3-button w3-padding-large">Impressum</a>
-  </div>
-</div>
+ <!-- Platz unter der festen Navbar -->
+<div style="height:51px"></div>

@@ -36,6 +36,8 @@ echo " "
 
 ### Hilfsfunktionen ###
 
+source ./system/setup.sh
+
 function safetyquestion()
 {
 echo "   Dieses Skript wird Telerix installieren."
@@ -119,7 +121,7 @@ echo "Kopiere Webinterface"
 sudo cp -r ./telerix/* /var/www/html/
 
 echo "Erstelle Uploads Ordner"
-sudo mkdir /var/www/html/uploads
+sudo mkdir -p /var/www/html/uploads
 }
 
 function install_asterisk_files()
@@ -134,7 +136,7 @@ echo "Füge eigene Konfiguration ein:"
 sudo cp ./asterisk_scripts/* /etc/asterisk/
 
 echo "Ansagenverzeichnis erstellen"
-sudo mkdir /usr/share/asterisk/sounds/tx
+sudo mkdir -p /usr/share/asterisk/sounds/tx
 
 echo "Ansagen kopieren"
 sudo cp ./ansagen/*.gsm /usr/share/asterisk/sounds/tx/
@@ -149,10 +151,10 @@ sudo systemctl restart asterisk
 function configurate_asterisk()
 {
 echo "SIP Zugangsdaten eintragen"
-/var/www/html/set_sipconfig.sh "$sip_user" "$sip_pass" "$sip_reg"
+./system/set_sipconfig.sh "$sip_user" "$sip_pass" "$sip_reg"
 
 echo "Internetstream eintragen"
-/var/www/html/set_stream.sh "$inetstream"
+./system/set_stream.sh "$inetstream"
 }
 
 function change_rights()
@@ -225,6 +227,7 @@ function complete()
    install_asterisk_files
    configurate_asterisk
    change_rights
+   setup_warteschleifen
    start_asterisk
    show_localadress
 }
@@ -242,6 +245,7 @@ function complete_config_later()
    install_webinterface
    install_asterisk_files
    change_rights
+   setup_warteschleifen
    start_asterisk
    show_localadress
 }
