@@ -70,11 +70,13 @@ case "$1" in
       fi
       ;;
    reload-sip)
-      php /usr/local/lib/telerix/nat.php > /dev/null
-      nat=$?
       asterisk -rx 'dialplan reload' && asterisk -rx 'pjsip reload' || exit 1
-      if [ "$nat" -eq 10 ]
+      # Erst nach dem Laden: der Port wird über die neuen Einträge ermittelt
+      sleep 1
+      php /usr/local/lib/telerix/nat.php > /dev/null
+      if [ $? -eq 10 ]
       then
+         asterisk -rx 'pjsip reload' > /dev/null
          neu_anmelden
       fi
       exit 0

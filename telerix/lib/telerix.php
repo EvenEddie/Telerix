@@ -116,6 +116,29 @@ rewrite_contact=yes
 trust_id_inbound=yes
 
 CONF;
+   // Alle 20 Sekunden eine kurze Anfrage an jeden Anbieter: hält die Verbindung
+   // durch Router mit kurzen UDP-Zeiten (z. B. OPNsense) offen und den Port gleich
+   $anbieter = array_values(array_unique(array_column($daten['nummern'], 'registrar')));
+   foreach ($anbieter as $i => $registrar)
+   {
+      $sip .= <<<CONF
+
+[telerix-halten-$i]
+type=endpoint
+transport=telerix-udp
+context=gesperrt
+identify_by=ip
+disallow=all
+allow=alaw
+aors=telerix-halten-$i
+
+[telerix-halten-$i]
+type=aor
+contact=sip:$registrar
+qualify_frequency=20
+
+CONF;
+   }
    $ext = $kopf . "\n[sip-in]\n";
    foreach ($daten['nummern'] as $id => $n)
    {
