@@ -36,3 +36,15 @@ async function aktualisieren() {
   setTimeout(aktualisieren, 5000);
 }
 if (document.querySelector('[data-status]')) setTimeout(aktualisieren, 2000);
+
+// Anruferliste der Übersicht alle 5 Sekunden nachladen
+document.querySelectorAll('[data-nachladen]').forEach(function (el) {
+  const laden = async function () {
+    try {
+      const antwort = await fetch(el.dataset.nachladen);
+      if (antwort.ok) el.innerHTML = await antwort.text();
+    } catch (e) { /* nächster Versuch folgt */ }
+    setTimeout(laden, 5000);
+  };
+  setTimeout(laden, 5000);
+});

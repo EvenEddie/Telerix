@@ -323,6 +323,53 @@ function tx_anrufer($anzahl)
    return $anzahl == 1 ? '1 Zuhörer' : "$anzahl Zuhörer";
 }
 
+/* Hochgeladene Nummernliste als [[Name, Nummer], ...] */
+function tx_nummernliste()
+{
+   $eintraege = [];
+   foreach (@file('uploads/nummernsammlung.ns', FILE_IGNORE_NEW_LINES | FILE_SKIP_EMPTY_LINES) ?: [] as $zeile)
+   {
+      $nummer = preg_replace('/[^0-9]/', '', $zeile);
+      $name = trim(preg_replace('/[0-9]/', '', $zeile));
+      if ($nummer !== '' || $name !== '') $eintraege[] = [$name, $nummer];
+   }
+   return $eintraege;
+}
+
+/*
+ * Aktuelle Anrufer je Zielrufnummer:
+ * [Durchwahl => ['name', 'schleife', 'anrufer' => [[Name oder Nummer, Sekunden], ...]]]
+ * oder null, wenn Asterisk nicht antwortet.
+ */
+function tx_anrufer_gruppen()
+{
+   exec("sudo asterisk -rx 'core show channels concise' 2>/dev/null", $zeilen, $code);
+   if ($code !== 0) return null;
+   $gruppen = [];
+   foreach (tx_laden()['nummern'] as $id => $n)
+   {
+      $gruppen[$id] = ['name' => $n['name'], 'schleife' => $n['schleife'], 'anrufer' => []];
+   }
+   $namen = [];
+   foreach (tx_nummernliste() as [$name, $nummer])
+   {
+      if ($name !== '' && $nummer !== '') $namen += ["n$nummer" => $name];
+   }
+   foreach ($zeilen as $zeile)
+   {
+      // Felder: 0 Kanal, 2 Durchwahl, 7 Rufnummer des Anrufers, 11 Dauer
+      $f = explode('!', $zeile);
+      if (strpos($f[0], 'PJSIP/') !== 0) continue;
+      $id = $f[2] ?? '';
+      // Inzwischen gelöschte Rufnummer, deren Anruf noch läuft
+      if (!isset($gruppen[$id])) $gruppen[$id = 'andere'] = $gruppen['andere'] ?? ['name' => 'Andere', 'schleife' => '', 'anrufer' => []];
+      $nummer = $f[7] ?? '';
+      $text = $nummer === '' || strtolower($nummer) === 'anonymous' ? 'Unterdrückte Rufnummer' : ($namen["n$nummer"] ?? $nummer);
+      $gruppen[$id]['anrufer'][] = [$text, (int)($f[11] ?? 0)];
+   }
+   return $gruppen;
+}
+
 /* Anzeigetexte: ['schleifen'|'nummern' => [id => [text, art, zuhoerer]]], art: ok|aus|fehler */
 function tx_status($daten)
 {
