@@ -49,19 +49,22 @@ asterisk('pjsip set history clear');
 
 // Mitschnitt an der Netzwerkkarte: zeigt, was ankommt, bevor Firewall und Asterisk es sehen
 $mitschnitt = null;
-$datei = tempnam('/run', 'telerix-');
+// AppArmor erlaubt tcpdump unter Ubuntu nur Dateien mit der Endung .pcap
+$datei = '/run/telerix-' . bin2hex(random_bytes(6)) . '.pcap';
+$meldung = str_replace(".pcap", "-meldung.pcap", $datei);
 $protokoll = '/var/log/asterisk/messages' . (is_file('/var/log/asterisk/messages.log') ? '.log' : '');
 $protokollStand = (int)@filesize($protokoll);
 if (trim((string)shell_exec('command -v tcpdump')) !== '')
 {
    $mitschnitt = proc_open(['tcpdump', '-i', 'any', '-n', '-s', '0', '-U', '-Z', 'root', '-w', $datei, 'udp port 5060 or (ip[6:2] & 0x1fff != 0)'],
-      [['file', '/dev/null', 'r'], ['file', '/dev/null', 'w'], ['file', '/dev/null', 'w']], $rohre);
+      [['file', '/dev/null', 'r'], ['file', '/dev/null', 'w'], ['file', $meldung, 'w']], $rohre);
    sleep(1);
 }
-register_shutdown_function(function () use (&$mitschnitt, $datei)
+register_shutdown_function(function () use (&$mitschnitt, $datei, $meldung)
 {
    if (is_resource($mitschnitt)) proc_terminate($mitschnitt);
    @unlink($datei);
+   @unlink($meldung);
 });
 
 echo "Jetzt anrufen und dranbleiben, auch wenn es still wird (höchstens $dauer Sekunden ab dem Abheben) ...\n";
@@ -156,12 +159,13 @@ foreach ($pakete as $p)
    $ackText = $ackText ?: $p;
 }
 if ($normal) $ackDefekt = false;
-if (filesize($datei) > 0)
+if ((int)@filesize($datei) > 0)
 {
    echo "\nNetzwerkkarte: $ackNetz ACK angekommen" . ($ackDefekt ? ', Prüfsumme FALSCH' : '') . "\n";
    if ($ackNetz && $ack === null) echo preg_replace('/^/m', '  ', verbergen(rtrim($ackText))) . "\n";
 }
-else echo "\nNetzwerkkarte: nicht geprüft (tcpdump fehlt: apt install tcpdump)\n";
+elseif (!is_file($meldung)) echo "\nNetzwerkkarte: nicht geprüft, tcpdump fehlt. Bitte: apt update && apt install tcpdump\n";
+else echo "\nNetzwerkkarte: nicht geprüft, tcpdump meldet: " . trim((string)file_get_contents($meldung)) . "\n";
 $fehler = [];
 foreach (explode("\n", (string)@file_get_contents($protokoll, false, null, min($protokollStand, (int)@filesize($protokoll)))) as $z)
 {
@@ -178,6 +182,7 @@ echo "\nGemeldeter Port: $port" . (strpos($nat, '; Port erkannt') === false ? ' 
 if ($t0 === null) echo "Es kam kein Anruf bei Telerix an.\n";
 elseif ($antwort === null) echo "Der Anruf kam an, wurde aber nicht angenommen.\n";
 elseif ($ack === null && $ackNetz) echo "Die Bestätigung (ACK) kommt im Container an, aber nicht bei Asterisk" . ($ackDefekt ? ': Die Prüfsumme ist falsch, Linux verwirft das Paket.' : '.') . "\n";
+elseif ($ack === null && !$pakete) echo "Die Bestätigung (ACK) kommt nicht bei Asterisk an ($antworten Mal gewartet). Wo sie verloren geht, ist ohne Mitschnitt offen.\n";
 elseif ($ack === null) echo "Die Bestätigung (ACK) des Anbieters kommt nicht an ($antworten Mal gewartet). Der Weg von außen zu Telerix ist zu: UDP $port und 10000-20000 im Router weiterleiten.\n";
 elseif (!$ende) echo "Die Verbindung bestand bis zum Schluss. Wurde es trotzdem still, liegt es am Ton oder am Stream.\n";
 elseif ($ende[0] === '<==') echo "Der Anbieter oder der Anrufer hat nach " . ($ende[1] - $antwort) . " s aufgelegt.\n";

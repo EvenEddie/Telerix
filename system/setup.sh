@@ -6,7 +6,8 @@
 function setup_warteschleifen()
 {
 echo "Installiere ffmpeg"
-apt install ffmpeg tcpdump -y
+apt install ffmpeg -y
+apt install tcpdump -y
 
 echo "Richte Warteschleifen und Rufnummern ein"
 install -m 755 -o root -g root ./system/telerix-stream /usr/local/bin/telerix-stream
