@@ -38,6 +38,17 @@ $meldung = tx_verarbeiten('rufnummern.php', [
       });
       return tx_mit_reload("„{$name}“ spielt jetzt „{$schleife}“. Das gilt für neue Anrufe.", 'reload-sip');
    },
+   'schalten' => function ($p) {
+      $id = $p['id'] ?? '';
+      $an = ($p['an'] ?? '') === '1';
+      $name = '';
+      tx_aendern(function (&$d) use ($id, $an, &$name) {
+         nummer_vorhanden($d, $id);
+         $d['nummern'][$id]['aktiv'] = $an;
+         $name = $d['nummern'][$id]['name'];
+      });
+      return tx_mit_reload($an ? "„{$name}“ aktiviert." : "„{$name}“ deaktiviert. Laufende Anrufe bleiben bestehen.", 'reload-sip');
+   },
    'loeschen' => function ($p) {
       $id = $p['id'] ?? '';
       $name = '';
@@ -92,6 +103,7 @@ include('./layout/navbar.php');
       <label>Warteschleife</label>
       <div class="tx-zeile"><?= str_replace('<select', '<select aria-label="Warteschleife"', schleifen_auswahl($daten, $n['schleife'])) ?><button class="tx-knopf tx-haupt">Übernehmen</button></div>
    </form>
+   <form method="post"><?= tx_formular('schalten', $id) ?><input type="hidden" name="an" value="<?= tx_aktiv($n) ? '0' : '1' ?>"><button class="tx-knopf"><?= tx_aktiv($n) ? 'Deaktivieren' : 'Aktivieren' ?></button></form>
    <details<?= $offen ? ' open' : '' ?>>
       <summary>Bearbeiten</summary>
       <form method="post"><?= tx_formular('aendern', $id) ?>
@@ -107,13 +119,13 @@ include('./layout/navbar.php');
    <h2>Neue Rufnummer</h2>
 <?php if ($daten['schleifen']): ?>
    <form method="post"><?= tx_formular('anlegen') ?>
-<?php nummer_felder($daten, ($alt['aktion'] ?? '') === 'anlegen' ? $alt : ['ansage' => true], true) ?>
+<?php nummer_felder($daten, ($alt['aktion'] ?? '') === 'anlegen' ? $alt : [], true) ?>
       <button class="tx-knopf tx-haupt">Anlegen</button>
    </form>
 <?php else: ?>
    <p>Lege zuerst eine <a href="warteschleifen.php">Warteschleife</a> an.</p>
 <?php endif ?>
 </section>
-<p class="tx-klein">Mehrere Rufnummern können dieselbe Warteschleife nutzen. Nach dem Speichern dauert die Anmeldung beim Anbieter meist unter 10, manchmal bis zu 30 Sekunden.</p>
+<p class="tx-klein">Eine deaktivierte Rufnummer ist beim Anbieter abgemeldet und nimmt keine Anrufe an, bleibt aber gespeichert. Mehrere Rufnummern können dieselbe Warteschleife nutzen. Nach dem Speichern dauert die Anmeldung beim Anbieter meist unter 10, manchmal bis zu 30 Sekunden.</p>
 </main>
 <?php include('./layout/footer.php'); ?>

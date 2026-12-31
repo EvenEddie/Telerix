@@ -78,6 +78,12 @@ function tx_aendern(callable $aenderung)
    }
 }
 
+/* Deaktivierte Rufnummern bleiben gespeichert, kommen aber nicht in die Asterisk-Dateien */
+function tx_aktiv($nummer)
+{
+   return $nummer['aktiv'] ?? true;
+}
+
 /* Schreibt die Asterisk-Dateien */
 function tx_erzeugen($daten)
 {
@@ -134,7 +140,8 @@ trust_id_inbound=yes
 CONF;
    // Alle 20 Sekunden eine kurze Anfrage an jeden Anbieter: hält die Verbindung
    // durch Router mit kurzen UDP-Zeiten (z. B. OPNsense) offen und den Port gleich
-   $anbieter = array_values(array_unique(array_column($daten['nummern'], 'registrar')));
+   $nummern = array_filter($daten['nummern'], 'tx_aktiv');
+   $anbieter = array_values(array_unique(array_column($nummern, 'registrar')));
    foreach ($anbieter as $i => $registrar)
    {
       $sip .= <<<CONF
@@ -156,7 +163,7 @@ qualify_frequency=20
 CONF;
    }
    $ext = $kopf . "\n[sip-in]\n";
-   foreach ($daten['nummern'] as $id => $n)
+   foreach ($nummern as $id => $n)
    {
       $passwort = str_replace(';', '\;', $n['passwort']);
       // Kurze Laufzeit hält die Verbindung durch den Router offen. Nach Fehlern
@@ -262,6 +269,7 @@ function tx_pruefe_nummer($daten, $eingabe, $id = null)
       'registrar' => strtolower(trim($eingabe['registrar'] ?? '')),
       'schleife' => $eingabe['schleife'] ?? '',
       'ansage' => !empty($eingabe['ansage']),
+      'aktiv' => $alt ? tx_aktiv($alt) : true,
    ];
    if ($n['passwort'] === '' && $alt)
    {
@@ -349,10 +357,13 @@ function tx_anrufer_gruppen()
 {
    exec("sudo asterisk -rx 'core show channels concise' 2>/dev/null", $zeilen, $code);
    if ($code !== 0) return null;
-   $gruppen = [];
+   $gruppen = $ruhend = [];
    foreach (tx_laden()['nummern'] as $id => $n)
    {
-      $gruppen[$id] = ['name' => $n['name'], 'schleife' => $n['schleife'], 'anrufer' => []];
+      $gruppe = ['name' => $n['name'], 'schleife' => $n['schleife'], 'anrufer' => []];
+      // Deaktivierte nur zeigen, solange dort noch ein Anruf läuft
+      if (tx_aktiv($n)) $gruppen[$id] = $gruppe;
+      else $ruhend[$id] = $gruppe;
    }
    $namen = [];
    foreach (tx_nummernliste() as [$name, $nummer])
@@ -365,6 +376,7 @@ function tx_anrufer_gruppen()
       $f = explode('!', $zeile);
       if (strpos($f[0], 'PJSIP/') !== 0) continue;
       $id = $f[2] ?? '';
+      if (!isset($gruppen[$id]) && isset($ruhend[$id])) $gruppen[$id] = $ruhend[$id];
       // Inzwischen gelöschte Rufnummer, deren Anruf noch läuft
       if (!isset($gruppen[$id])) $gruppen[$id = 'andere'] = $gruppen['andere'] ?? ['name' => 'Andere', 'schleife' => '', 'anrufer' => []];
       $nummer = $f[7] ?? '';
@@ -411,6 +423,7 @@ function tx_status($daten)
    {
       $z = $reg[$id] ?? '';
       if ($zeilen === null) $text = ['kein Zugriff', 'fehler'];
+      elseif (!tx_aktiv($n)) $text = ['deaktiviert', 'aus'];
       elseif (!$asterisk) $text = ['Asterisk aus', 'fehler'];
       elseif ($z === 'Registered') $text = ['angemeldet', 'ok'];
       elseif ($z === 'Rejected') $text = ['fehlgeschlagen', 'fehler'];

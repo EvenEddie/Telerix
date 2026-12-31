@@ -155,6 +155,8 @@ function asterisk_sicht($daten, $registrar)
 }
 
 $daten = json_decode((string)@file_get_contents("$ordner/config.json"), true);
+// Wie in lib/telerix.php: deaktivierte Rufnummern sind Asterisk nicht bekannt
+$daten['nummern'] = array_filter($daten['nummern'] ?? [], function ($n) { return $n['aktiv'] ?? true; });
 $adresse = null;
 $port = 5060;
 $erkannt = false;
