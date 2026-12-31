@@ -56,7 +56,7 @@ $protokoll = '/var/log/asterisk/messages' . (is_file('/var/log/asterisk/messages
 $protokollStand = (int)@filesize($protokoll);
 if (trim((string)shell_exec('command -v tcpdump')) !== '')
 {
-   $mitschnitt = proc_open(['tcpdump', '-i', 'any', '-n', '-s', '0', '-U', '-Z', 'root', '-w', $datei, 'udp port 5060 or (ip[6:2] & 0x1fff != 0)'],
+   $mitschnitt = proc_open(['tcpdump', '-i', 'any', '-n', '-s', '0', '-U', '-Z', 'root', '-w', $datei, 'udp port 5060 or udp portrange 10000-20000 or (ip[6:2] & 0x1fff != 0)'],
       [['file', '/dev/null', 'r'], ['file', '/dev/null', 'w'], ['file', $meldung, 'w']], $rohre);
    sleep(1);
 }
@@ -105,6 +105,7 @@ if ($mitschnitt)
 $t0 = null;
 $antwort = $ack = $ende = null;
 $antworten = 0;
+$tonPort = null;
 echo "\nAblauf (<== vom Anbieter, ==> von Telerix):\n";
 foreach (asterisk('pjsip show history') as $zeile)
 {
@@ -121,7 +122,7 @@ foreach (asterisk('pjsip show history') as $zeile)
    {
       if (preg_match_all("/^$f:\s*(.*)$/mi", $e, $x)) foreach ($x[1] as $w) $zusatz[] = "$f: $w";
    }
-   if ($c[1] === 'INVITE' && preg_match('/^c=IN IP4 (\S+)/m', $e, $x) && preg_match('/^m=audio (\d+)/m', $e, $y)) $zusatz[] = "Ton an $x[1]:$y[1]";
+   if ($c[1] === 'INVITE' && preg_match('/^c=IN IP4 (\S+)/m', $e, $x) && preg_match('/^m=audio (\d+)/m', $e, $y)) { $zusatz[] = "Ton an $x[1]:$y[1]"; if ($m[3] === '==>') $tonPort = $y[1]; }
    printf("%4d s  %s %-24s %s\n", $sek, $m[3], verbergen($m[4]), $kurz);
    foreach ($zusatz as $w) echo "              " . verbergen($w) . "\n";
 
@@ -144,9 +145,26 @@ $ackNetz = 0;
 $ackDefekt = false;
 $normal = false;
 $ackText = '';
-$pakete = preg_split('/^(?=\d\d:\d\d:\d\d\.)/m', (string)shell_exec('tcpdump -n -vv -r ' . escapeshellarg($datei) . ' 2>/dev/null'), -1, PREG_SPLIT_NO_EMPTY);
+$pakete = preg_split('/^(?=\d{10}\.\d+ )/m', (string)shell_exec('tcpdump -n -tt -vv -r ' . escapeshellarg($datei) . ' 2>/dev/null'), -1, PREG_SPLIT_NO_EMPTY);
+$netz = [];
+$netzAntworten = 0;
+$netzStart = null;
+$tonNetz = ['gesendet' => [], 'empfangen' => []];
 foreach ($pakete as $p)
 {
+   $zeit = (float)$p;
+   if (preg_match('/^\s*((?:SIP\/2\.0 \d+ .*)|(?:[A-Z]+) sip:)/m', $p, $k) && preg_match('/^\s*CSeq:\s*\d+\s+(\w+)/mi', $p, $c)
+      && !in_array($c[1], ['REGISTER', 'OPTIONS'], true))
+   {
+      $netzStart = $netzStart ?? $zeit;
+      $netz[] = sprintf('%6.2f s  %s', $zeit - $netzStart, trim(str_replace(' sip:', '', str_replace('SIP/2.0 ', '', $k[1]))) . " ($c[1])");
+      if (strpos($k[1], 'SIP/2.0 200') === 0 && $c[1] === 'INVITE') $netzAntworten++;
+   }
+   elseif ($tonPort && preg_match('/\.(\d+) > [\d.]+\.(\d+): /', $p, $k))
+   {
+      if ($k[1] === $tonPort) $tonNetz['gesendet'][] = $zeit;
+      if ($k[2] === $tonPort) $tonNetz['empfangen'][] = $zeit;
+   }
    if (!preg_match('/^\s*ACK sip:/m', $p))
    {
       // Virtuelle Netzwerkkarten rechnen die Prüfsumme oft nicht aus. Kam ein
@@ -161,8 +179,16 @@ foreach ($pakete as $p)
 if ($normal) $ackDefekt = false;
 if ((int)@filesize($datei) > 0)
 {
-   echo "\nNetzwerkkarte: $ackNetz ACK angekommen" . ($ackDefekt ? ', Prüfsumme FALSCH' : '') . "\n";
-   if ($ackNetz && $ack === null) echo preg_replace('/^/m', '  ', verbergen(rtrim($ackText))) . "\n";
+   echo "\nNetzwerkkarte: $ackNetz ACK angekommen, $netzAntworten Mal 200 OK gesendet" . ($ackDefekt ? ', Prüfsumme FALSCH' : '') . "\n";
+   foreach (array_slice($netz, 0, 40) as $z) echo "  $z\n";
+   foreach ($tonNetz as $richtung => $zeiten)
+   {
+      if (!$zeiten) { echo "  Ton $richtung: nichts\n"; continue; }
+      $luecke = 0;
+      foreach ($zeiten as $i => $z) if ($i) $luecke = max($luecke, $z - $zeiten[$i - 1]);
+      printf("  Ton %s: %d Pakete, von %.1f bis %.1f s, längste Lücke %.1f s\n", $richtung, count($zeiten), $zeiten[0] - $netzStart, end($zeiten) - $netzStart, $luecke);
+   }
+   if ($ackNetz && $ack === null && $netzAntworten !== 1) echo preg_replace('/^/m', '  ', verbergen(rtrim($ackText))) . "\n";
 }
 elseif (!is_file($meldung)) echo "\nNetzwerkkarte: nicht geprüft, tcpdump fehlt. Bitte: apt update && apt install tcpdump\n";
 else echo "\nNetzwerkkarte: nicht geprüft, tcpdump meldet: " . trim((string)file_get_contents($meldung)) . "\n";
@@ -172,7 +198,8 @@ foreach (explode("\n", (string)@file_get_contents($protokoll, false, null, min($
    if (preg_match('/ERROR|WARNING/', $z) && !preg_match('/res_musiconhold|netsock2|acl\.c/', $z)) $fehler[] = substr(verbergen($z), 0, 300);
 }
 if ($fehler) echo "\nMeldungen von Asterisk:\n  " . implode("\n  ", array_slice(array_unique($fehler), 0, 8)) . "\n";
-if ($ackNetz && $ack === null)
+$angenommen = $ack !== null || ($ackNetz && $netzAntworten === 1);
+if ($ackNetz && !$angenommen)
 {
    echo "\nFirewall im Container:\n";
    $regeln = trim((string)shell_exec('(nft list ruleset || iptables -S) 2>/dev/null'));
@@ -181,9 +208,9 @@ if ($ackNetz && $ack === null)
 echo "\nGemeldeter Port: $port" . (strpos($nat, '; Port erkannt') === false ? ' (nur angenommen, nicht erkannt)' : '') . "\n\nErgebnis: ";
 if ($t0 === null) echo "Es kam kein Anruf bei Telerix an.\n";
 elseif ($antwort === null) echo "Der Anruf kam an, wurde aber nicht angenommen.\n";
-elseif ($ack === null && $ackNetz) echo "Die Bestätigung (ACK) kommt im Container an, aber nicht bei Asterisk" . ($ackDefekt ? ': Die Prüfsumme ist falsch, Linux verwirft das Paket.' : '.') . "\n";
-elseif ($ack === null && !$pakete) echo "Die Bestätigung (ACK) kommt nicht bei Asterisk an ($antworten Mal gewartet). Wo sie verloren geht, ist ohne Mitschnitt offen.\n";
-elseif ($ack === null) echo "Die Bestätigung (ACK) des Anbieters kommt nicht an ($antworten Mal gewartet). Der Weg von außen zu Telerix ist zu: UDP $port und 10000-20000 im Router weiterleiten.\n";
+elseif (!$angenommen && $ackNetz) echo "Die Bestätigung (ACK) kommt im Container an, aber nicht bei Asterisk" . ($ackDefekt ? ': Die Prüfsumme ist falsch, Linux verwirft das Paket.' : '.') . "\n";
+elseif (!$angenommen && !$pakete) echo "Die Bestätigung (ACK) kommt nicht bei Asterisk an ($antworten Mal gewartet). Wo sie verloren geht, ist ohne Mitschnitt offen.\n";
+elseif (!$angenommen) echo "Die Bestätigung (ACK) des Anbieters kommt nicht an ($antworten Mal gewartet). Der Weg von außen zu Telerix ist zu: UDP $port und 10000-20000 im Router weiterleiten.\n";
 elseif (!$ende) echo "Die Verbindung bestand bis zum Schluss. Wurde es trotzdem still, liegt es am Ton oder am Stream.\n";
 elseif ($ende[0] === '<==') echo "Der Anbieter oder der Anrufer hat nach " . ($ende[1] - $antwort) . " s aufgelegt.\n";
 else echo "Telerix hat nach " . ($ende[1] - $antwort) . " s aufgelegt.\n";
