@@ -118,7 +118,8 @@ function asterisk_sicht($ip, $port, $daten, $registrar)
 {
    $anbieter = array_values(array_unique(array_column($daten['nummern'], 'registrar')));
    $versuche = ['pjsip qualify telerix-halten-' . array_search($registrar, $anbieter, true)];
-   if (!preg_match('/^external_signaling_port=/m', (string)@file_get_contents($GLOBALS['datei'])))
+   if (!preg_grep('/^PJSIP\//', asterisk('core show channels concise'))
+      && !preg_match('/^external_signaling_port=/m', (string)@file_get_contents($GLOBALS['datei'])))
    {
       // Manche Anbieter beantworten OPTIONS nicht. Eine neue Anmeldung
       // stört kurz, deshalb nur, solange noch kein Port bekannt ist.
