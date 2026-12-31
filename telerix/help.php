@@ -67,7 +67,8 @@
      welche Schleife die Anrufer h&ouml;ren.</p>
   <p>&bdquo;fehlgeschlagen&ldquo; bei einer Rufnummer hei&szlig;t, dass der Anbieter SIP-ID oder Passwort nicht akzeptiert
      oder unter dem eingetragenen Registrar nicht antwortet.
-     Bleibt eine Warteschleife &bdquo;inaktiv&ldquo;, ist ihre Stream-URL nicht erreichbar.</p>
+     Bleibt eine Warteschleife &bdquo;inaktiv&ldquo;, ist ihre Stream-URL nicht erreichbar.
+     Setzt der Ton aus, stelle dort unter &bdquo;ffmpeg-Optionen&ldquo; einen gr&ouml;&szlig;eren Puffer ein.</p>
 </div>
 <!-- End -->
 

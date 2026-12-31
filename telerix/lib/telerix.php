@@ -7,6 +7,16 @@
 
 define('TELERIX_DATA', getenv('TELERIX_DATA') ?: '/var/lib/telerix');
 
+/* ffmpeg-Optionen je Warteschleife: [Vorgabe, kleinster, größter Wert, Bezeichnung].
+   Die Vorgaben stehen auch in system/telerix-stream. */
+define('TELERIX_OPTIONEN', [
+   'puffer' => [5, 0, 30, 'Puffer in Sekunden'],
+   'lautstaerke' => [0, -20, 20, 'Lautstärke in dB'],
+   'wartezeit' => [15, 5, 60, 'Neu verbinden nach Sekunden ohne Daten'],
+   'angleichen' => [0, 0, 1, 'Lautstärke automatisch angleichen'],
+   'telefonfilter' => [0, 0, 1, 'Telefonfilter (200–3400 Hz)'],
+]);
+
 /* Meldung, die dem Benutzer angezeigt werden darf */
 class TelerixFehler extends Exception {}
 
@@ -79,7 +89,12 @@ function tx_erzeugen($daten)
    $moh = $kopf;
    foreach ($daten['schleifen'] as $name => $s)
    {
-      tx_schreiben("streams/$name", $s['url'] . "\n", 0640);
+      $stream = $s['url'] . "\n";
+      foreach (tx_optionen($s) as $option => $wert)
+      {
+         $stream .= "$option=$wert\n";
+      }
+      tx_schreiben("streams/$name", $stream, 0640);
       $moh .= "\n[$name]\nmode=custom\napplication=/usr/local/bin/telerix-stream $name\n";
    }
    foreach (glob(TELERIX_DATA . '/streams/*') as $datei)
@@ -203,6 +218,33 @@ function tx_pruefe_url($url)
       throw new TelerixFehler('Bitte eine vollständige Stream-URL eingeben, die mit http:// oder https:// beginnt.');
    }
    return preg_replace_callback('~^https?~i', function ($m) { return strtolower($m[0]); }, $url);
+}
+
+/* Gespeicherte Optionen einer Warteschleife, ergänzt um die Vorgaben */
+function tx_optionen($schleife)
+{
+   $werte = [];
+   foreach (TELERIX_OPTIONEN as $option => $o)
+   {
+      $werte[$option] = (int)($schleife['optionen'][$option] ?? $o[0]);
+   }
+   return $werte;
+}
+
+function tx_pruefe_optionen($eingabe)
+{
+   $werte = [];
+   foreach (TELERIX_OPTIONEN as $option => [$vorgabe, $von, $bis, $text])
+   {
+      // Nicht angehakte Kästchen schickt der Browser nicht mit
+      $wert = trim($eingabe[$option] ?? ($bis === 1 ? '0' : ''));
+      if (!preg_match('/^-?[0-9]{1,2}$/D', $wert) || $wert < $von || $wert > $bis)
+      {
+         throw new TelerixFehler("„{$text}“: Bitte eine ganze Zahl von $von bis $bis eingeben.");
+      }
+      $werte[$option] = (int)$wert;
+   }
+   return $werte;
 }
 
 /* $alt: bisheriger Eintrag beim Bearbeiten; ein leeres Passwort behält das alte */

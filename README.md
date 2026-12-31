@@ -58,7 +58,7 @@ Telerix soll eine einfache Lösung bieten, IceCast-Streams z.B von einem Gottesd
 
 ## Mehrere Rufnummern und Warteschleifen
 
-* **Warteschleifen:** je Stream eine Schleife (MP3, AAC, Ogg usw. über http/https). "Zurücksetzen" startet nur diese eine Schleife neu.
+* **Warteschleifen:** je Stream eine Schleife (MP3, AAC, Ogg usw. über http/https). "Zurücksetzen" startet nur diese eine Schleife neu. Unter "ffmpeg-Optionen" lassen sich Puffer, Lautstärke, automatische Angleichung, Telefonfilter und die Wartezeit bis zum Neuverbinden einstellen.
 * **Rufnummern:** beliebig viele SIP-Konten, jedes mit eigener Warteschleife und wahlweise mit Begrüßung.
 
 Die Daten liegen in `/var/lib/telerix`. `Update.sh` richtet die Funktion auf bestehenden Anlagen ein und übernimmt den bisherigen Stream und das bisherige SIP-Konto. Die alten Asterisk-Dateien bleiben als `/etc/asterisk/*.vor-telerix` erhalten. Beim ersten Update auf PJSIP startet Asterisk einmal neu, laufende Anrufe werden dabei getrennt. Interne Telefone stehen jetzt in `/etc/asterisk/pjsip_intern.conf`; Telefon 6001 wird übernommen, weitere eigene Einträge aus `sip.conf` müssen dort neu angelegt werden.
