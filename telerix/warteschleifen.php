@@ -18,7 +18,7 @@ $meldung = tx_verarbeiten('warteschleifen.php', [
          if (isset($d['schleifen'][$name])) throw new TelerixFehler("„{$name}“ gibt es bereits.");
          $d['schleifen'][$name] = ['url' => $url];
       });
-      return tx_mit_reload("„{$name}“ angelegt.", 'reload-moh');
+      return tx_mit_reload("„{$name}“ angelegt.", 'reload-moh', ['reset', $name]);
    },
    'url' => function ($p) {
       $name = $p['id'] ?? '';
@@ -108,7 +108,7 @@ include('./layout/navbar.php');
 <?php else: ?>
          <label><?= h("$text ($von bis $bis, Vorgabe $vorgabe)") ?><input type="number" name="<?= $option ?>" required min="<?= $von ?>" max="<?= $bis ?>" value="<?= h($werte[$option] ?? '') ?>"></label>
 <?php endif; endforeach ?>
-         <p class="tx-klein">Setzt der Ton aus, hilft ein größerer Puffer. Der Ton kommt dann um diese Zeit verzögert, und nach dem Speichern ist es so lange still.</p>
+         <p class="tx-klein">Setzt der Ton aus, hilft ein größerer Puffer. Der Ton kommt dann um diese Zeit verzögert, und beim ersten Anrufer klingelt es bis zu dieser Zeit länger.</p>
          <div class="tx-knoepfe"><button class="tx-knopf tx-haupt">Speichern</button><button class="tx-knopf" name="vorgaben" value="1" formnovalidate>Vorgaben</button></div>
       </form>
    </details>
@@ -126,6 +126,6 @@ include('./layout/navbar.php');
 </section>
 
 <form method="post"><?= tx_formular('neuladen') ?><button class="tx-knopf">Asterisk-Konfiguration neu laden</button></form>
-<p class="tx-klein">Zurücksetzen beendet nur den ffmpeg-Prozess dieser Schleife; Asterisk startet ihn neu. Beim Anlegen und Löschen starten alle Schleifen kurz neu. Bleibt eine Schleife „inaktiv“, ist ihre URL nicht erreichbar.</p>
+<p class="tx-klein">Eine Schleife läuft nur, solange jemand zuhört, und endet etwa 10 Sekunden nach dem letzten Anrufer. Zurücksetzen startet den Stream neu; ohne Anrufer läuft er kurz zur Probe. Beim Anlegen und Löschen starten alle Schleifen kurz neu.</p>
 </main>
 <?php include('./layout/footer.php'); ?>
