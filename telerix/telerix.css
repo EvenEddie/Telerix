@@ -72,3 +72,4 @@ a.tx-knopf { display: inline-flex; align-items: center; text-decoration: none; }
 .tx-gruppe { margin-top: 14px; padding-top: 14px; border-top: 1px solid #e0e0dc; }
 .tx-liste li { display: flex; justify-content: space-between; gap: 12px; }
 .tx-liste li .tx-klein { flex: none; }
+.tx-karte > form + form { margin-top: 12px; }
