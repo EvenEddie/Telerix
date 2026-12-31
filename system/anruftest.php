@@ -47,6 +47,23 @@ if (!asterisk('pjsip set history on'))
 }
 asterisk('pjsip set history clear');
 
+// Mitschnitt an der Netzwerkkarte: zeigt, was ankommt, bevor Firewall und Asterisk es sehen
+$mitschnitt = null;
+$datei = tempnam('/run', 'telerix-');
+$protokoll = '/var/log/asterisk/messages' . (is_file('/var/log/asterisk/messages.log') ? '.log' : '');
+$protokollStand = (int)@filesize($protokoll);
+if (trim((string)shell_exec('command -v tcpdump')) !== '')
+{
+   $mitschnitt = proc_open(['tcpdump', '-i', 'any', '-n', '-s', '0', '-U', '-Z', 'root', '-w', $datei, 'udp port 5060 or (ip[6:2] & 0x1fff != 0)'],
+      [['file', '/dev/null', 'r'], ['file', '/dev/null', 'w'], ['file', '/dev/null', 'w']], $rohre);
+   sleep(1);
+}
+register_shutdown_function(function () use (&$mitschnitt, $datei)
+{
+   if (is_resource($mitschnitt)) proc_terminate($mitschnitt);
+   @unlink($datei);
+});
+
 echo "Jetzt anrufen und dranbleiben, auch wenn es still wird (höchstens $dauer Sekunden ab dem Abheben) ...\n";
 $start = time();
 $ton = [];
@@ -75,6 +92,12 @@ while (time() < $frist)
    else $wegSeit = null;
 }
 asterisk('pjsip set history off');
+if ($mitschnitt)
+{
+   proc_terminate($mitschnitt, 2);
+   proc_close($mitschnitt);
+   $mitschnitt = null;
+}
 
 $t0 = null;
 $antwort = $ack = $ende = null;
@@ -113,9 +136,48 @@ foreach (explode("\n", (string)shell_exec('/usr/local/sbin/telerix-ctl status'))
 {
    if (preg_match('/^STREAM\t(\S+)\t(\d+)/', $z, $m)) echo "  $m[1] läuft seit $m[2] s\n";
 }
+// ACK an der Netzwerkkarte mit dem vergleichen, was Asterisk gesehen hat
+$ackNetz = 0;
+$ackDefekt = false;
+$normal = false;
+$ackText = '';
+$pakete = preg_split('/^(?=\d\d:\d\d:\d\d\.)/m', (string)shell_exec('tcpdump -n -vv -r ' . escapeshellarg($datei) . ' 2>/dev/null'), -1, PREG_SPLIT_NO_EMPTY);
+foreach ($pakete as $p)
+{
+   if (!preg_match('/^\s*ACK sip:/m', $p))
+   {
+      // Virtuelle Netzwerkkarten rechnen die Prüfsumme oft nicht aus. Kam ein
+      // solches INVITE trotzdem an, sagt sie auch beim ACK nichts aus.
+      if (preg_match('/^\s*INVITE sip:/m', $p) && strpos($p, 'bad udp cksum') !== false) $normal = true;
+      continue;
+   }
+   $ackNetz++;
+   if (strpos($p, 'bad udp cksum') !== false) $ackDefekt = true;
+   $ackText = $ackText ?: $p;
+}
+if ($normal) $ackDefekt = false;
+if (filesize($datei) > 0)
+{
+   echo "\nNetzwerkkarte: $ackNetz ACK angekommen" . ($ackDefekt ? ', Prüfsumme FALSCH' : '') . "\n";
+   if ($ackNetz && $ack === null) echo preg_replace('/^/m', '  ', verbergen(rtrim($ackText))) . "\n";
+}
+else echo "\nNetzwerkkarte: nicht geprüft (tcpdump fehlt: apt install tcpdump)\n";
+$fehler = [];
+foreach (explode("\n", (string)@file_get_contents($protokoll, false, null, min($protokollStand, (int)@filesize($protokoll)))) as $z)
+{
+   if (preg_match('/ERROR|WARNING/', $z) && !preg_match('/res_musiconhold|netsock2|acl\.c/', $z)) $fehler[] = substr(verbergen($z), 0, 300);
+}
+if ($fehler) echo "\nMeldungen von Asterisk:\n  " . implode("\n  ", array_slice(array_unique($fehler), 0, 8)) . "\n";
+if ($ackNetz && $ack === null)
+{
+   echo "\nFirewall im Container:\n";
+   $regeln = trim((string)shell_exec('(nft list ruleset || iptables -S) 2>/dev/null'));
+   echo $regeln === '' ? "  keine Regeln\n" : preg_replace('/^/m', '  ', verbergen(substr($regeln, 0, 4000))) . "\n";
+}
 echo "\nGemeldeter Port: $port" . (strpos($nat, '; Port erkannt') === false ? ' (nur angenommen, nicht erkannt)' : '') . "\n\nErgebnis: ";
 if ($t0 === null) echo "Es kam kein Anruf bei Telerix an.\n";
 elseif ($antwort === null) echo "Der Anruf kam an, wurde aber nicht angenommen.\n";
+elseif ($ack === null && $ackNetz) echo "Die Bestätigung (ACK) kommt im Container an, aber nicht bei Asterisk" . ($ackDefekt ? ': Die Prüfsumme ist falsch, Linux verwirft das Paket.' : '.') . "\n";
 elseif ($ack === null) echo "Die Bestätigung (ACK) des Anbieters kommt nicht an ($antworten Mal gewartet). Der Weg von außen zu Telerix ist zu: UDP $port und 10000-20000 im Router weiterleiten.\n";
 elseif (!$ende) echo "Die Verbindung bestand bis zum Schluss. Wurde es trotzdem still, liegt es am Ton oder am Stream.\n";
 elseif ($ende[0] === '<==') echo "Der Anbieter oder der Anrufer hat nach " . ($ende[1] - $antwort) . " s aufgelegt.\n";
