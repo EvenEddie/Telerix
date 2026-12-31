@@ -2,7 +2,7 @@
 /*
  * Zeichnet einen Anruf auf und erklärt, wer ihn beendet und warum.
  * Aufruf: telerix-ctl test [Sekunden]
- * Öffentliche Adressen und Rufnummern werden in der Ausgabe ersetzt.
+ * Die eigene öffentliche Adresse und Rufnummern werden in der Ausgabe ersetzt.
  */
 function asterisk($befehl)
 {
@@ -14,16 +14,14 @@ $ordner = getenv('TELERIX_DATA') ?: '/var/lib/telerix';
 $nat = (string)@file_get_contents("$ordner/pjsip_nat.conf");
 $eigene = preg_match('/^external_signaling_address=(\S+)/m', $nat, $m) ? $m[1] : '-';
 $port = preg_match('/^external_signaling_port=(\d+)/m', $nat, $m) ? $m[1] : '5060';
-$namen = [];
 
 function verbergen($text)
 {
-   global $eigene, $namen;
-   $text = preg_replace_callback('/\b\d{1,3}(?:\.\d{1,3}){3}\b/', function ($m) use ($eigene, &$namen)
+   global $eigene;
+   $text = preg_replace_callback('/\b\d{1,3}(?:\.\d{1,3}){3}\b/', function ($m) use ($eigene)
    {
       if ($m[0] === $eigene) return 'EIGENE-IP';
-      if (!filter_var($m[0], FILTER_VALIDATE_IP, FILTER_FLAG_NO_PRIV_RANGE | FILTER_FLAG_NO_RES_RANGE)) return $m[0];
-      return $namen[$m[0]] ?? ($namen[$m[0]] = 'ANBIETER-' . (count($namen) + 1));
+      return $m[0];
    }, $text);
    return preg_replace('/\+?\d{6,}/', 'NUMMER', $text);
 }
@@ -49,12 +47,13 @@ if (!asterisk('pjsip set history on'))
 }
 asterisk('pjsip set history clear');
 
-echo "Jetzt anrufen und dranbleiben, auch wenn es still wird (höchstens $dauer Sekunden) ...\n";
+echo "Jetzt anrufen und dranbleiben, auch wenn es still wird (höchstens $dauer Sekunden ab dem Abheben) ...\n";
 $start = time();
 $ton = [];
 $war = false;
 $wegSeit = null;
-while (time() - $start < $dauer)
+$frist = $start + 180;
+while (time() < $frist)
 {
    sleep(2);
    // Kanalzeile: ... Kanal Dauer Codec Empfangen Verloren % Jitter Gesendet ...
@@ -63,6 +62,7 @@ while (time() - $start < $dauer)
    {
       if (preg_match('/^\s*(?:\S+\s+)?\S+\s+(\d\d:\d\d:\d\d)\s+\S+\s+(\d+K?)\s+\d+K?\s+\d+\s+\S+\s+(\d+K?)/', $z, $m))
       {
+         if (!$war) $frist = time() + $dauer;
          $aktiv = $war = true;
          $ton[] = "$m[1]  empfangen $m[2], gesendet $m[3]";
       }
@@ -113,10 +113,10 @@ foreach (explode("\n", (string)shell_exec('/usr/local/sbin/telerix-ctl status'))
 {
    if (preg_match('/^STREAM\t(\S+)\t(\d+)/', $z, $m)) echo "  $m[1] läuft seit $m[2] s\n";
 }
-echo "\nGemeldeter Port: $port\n\nErgebnis: ";
+echo "\nGemeldeter Port: $port" . (strpos($nat, '; Port erkannt') === false ? ' (nur angenommen, nicht erkannt)' : '') . "\n\nErgebnis: ";
 if ($t0 === null) echo "Es kam kein Anruf bei Telerix an.\n";
 elseif ($antwort === null) echo "Der Anruf kam an, wurde aber nicht angenommen.\n";
-elseif ($ack === null) echo "Die Bestätigung (ACK) des Anbieters kommt nicht an ($antworten Mal gewartet). Der Weg zurück durch den Router ist zu.\n";
+elseif ($ack === null) echo "Die Bestätigung (ACK) des Anbieters kommt nicht an ($antworten Mal gewartet). Der Weg von außen zu Telerix ist zu: UDP $port und 10000-20000 im Router weiterleiten.\n";
 elseif (!$ende) echo "Die Verbindung bestand bis zum Schluss. Wurde es trotzdem still, liegt es am Ton oder am Stream.\n";
 elseif ($ende[0] === '<==') echo "Der Anbieter oder der Anrufer hat nach " . ($ende[1] - $antwort) . " s aufgelegt.\n";
 else echo "Telerix hat nach " . ($ende[1] - $antwort) . " s aufgelegt.\n";
