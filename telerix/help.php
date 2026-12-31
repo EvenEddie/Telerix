@@ -65,7 +65,8 @@
   <p>Lege unter <a href="warteschleifen.php">Warteschleifen</a> f&uuml;r jeden Stream eine Schleife an.
      Trage danach unter <a href="rufnummern.php">Rufnummern</a> jedes SIP-Konto ein und w&auml;hle aus,
      welche Schleife die Anrufer h&ouml;ren.</p>
-  <p>&bdquo;abgelehnt&ldquo; bei einer Rufnummer hei&szlig;t, dass der Anbieter SIP-ID oder Passwort nicht akzeptiert.
+  <p>&bdquo;fehlgeschlagen&ldquo; bei einer Rufnummer hei&szlig;t, dass der Anbieter SIP-ID oder Passwort nicht akzeptiert
+     oder unter dem eingetragenen Registrar nicht antwortet.
      Bleibt eine Warteschleife &bdquo;inaktiv&ldquo;, ist ihre Stream-URL nicht erreichbar.</p>
 </div>
 <!-- End -->

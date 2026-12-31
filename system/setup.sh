@@ -12,6 +12,14 @@ echo "Richte Warteschleifen und Rufnummern ein"
 install -m 755 -o root -g root ./system/telerix-stream /usr/local/bin/telerix-stream
 install -m 755 -o root -g root ./system/telerix-ctl /usr/local/sbin/telerix-ctl
 
+# Läuft als root und liegt deshalb außerhalb des Webverzeichnisses
+install -d -m 755 /usr/local/lib/telerix
+install -m 644 -o root -g root ./system/nat.php /usr/local/lib/telerix/nat.php
+install -m 644 -o root -g root ./system/telerix-nat.service ./system/telerix-nat.timer /etc/systemd/system/
+systemctl daemon-reload
+systemctl enable telerix-nat.timer
+systemctl restart telerix-nat.timer
+
 # Der Webserver schreibt, Asterisk (Gruppe) liest mit
 install -d -m 2750 -o www-data -g asterisk /var/lib/telerix /var/lib/telerix/streams
 
@@ -23,6 +31,8 @@ then
    install -m 440 -o root -g root "$rule" /etc/sudoers.d/telerix
 fi
 rm -f "$rule"
+
+erlaube_apache_sudo
 
 # Übernimmt beim ersten Mal die Zugangsdaten: die bei der Installation
 # eingegebenen oder die aus den alten Asterisk-Dateien. Sonst werden nur die
@@ -36,8 +46,37 @@ then
 fi
 rm -f /var/lib/telerix/sip_register.conf
 chown -R www-data:asterisk /var/lib/telerix
+php /usr/local/lib/telerix/nat.php
 setup_internes_telefon /etc/asterisk
 patch_asterisk_files /etc/asterisk
+}
+
+# Ab Ubuntu 26.04 sperrt der Apache-Dienst den Zugriff auf /etc/sudoers und
+# Teile von /proc. Das Webinterface braucht beides, um Asterisk zu steuern.
+# Nur diese Sperren werden aufgehoben, alle anderen bleiben bestehen.
+function erlaube_apache_sudo()
+{
+local unit=/usr/lib/systemd/system/apache2.service
+local ziel=/etc/systemd/system/apache2.service.d/telerix.conf
+grep -q '^InaccessiblePaths=.*sudoers' "$unit" 2>/dev/null || return 0
+
+mkdir -p "${ziel%/*}"
+{
+   echo "# Erzeugt durch TELERIX, siehe system/setup.sh"
+   echo "[Service]"
+   echo "ProcSubset=all"
+   echo "InaccessiblePaths="
+   grep '^InaccessiblePaths=' "$unit" | grep -v sudoers
+} > "$ziel.neu"
+if cmp -s "$ziel.neu" "$ziel"
+then
+   rm "$ziel.neu"
+   return 0
+fi
+mv "$ziel.neu" "$ziel"
+echo "Erlaube dem Webinterface die Steuerung von Asterisk"
+systemctl daemon-reload
+systemctl restart apache2
 }
 
 # Übernimmt das interne Telefon 6001 mit seinem bisherigen Passwort aus sip.conf
