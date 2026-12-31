@@ -36,6 +36,8 @@ echo " "
 
 ### Hilfsfunktionen ###
 
+source ./system/setup.sh
+
 function safetyquestion()
 {
 echo "   Dieses Skript wird Telerix installieren."
@@ -87,21 +89,12 @@ function install_applications()
 echo "Installiere Asterisk..."
 sudo apt install asterisk "$1"
 
-echo "Installiere mpg123 Player"
-sudo apt install mpg123 "$1"
-
 echo "Installiere Apache2 Webserver"
 sudo apt install apache2 "$1"
 
 echo "Installiere PHP (Standardversion der Distribution)"
 sudo apt install php "$1"
 sudo apt install php-pear php-curl php-dev php-gd php-mbstring php-zip php-mysql php-xml "$1"
-
-echo "Installiere madplay"
-sudo apt install madplay "$1"
-
-echo "Installiere lame"
-sudo apt install lame "$1"
 
 echo "Installiere jq"
 sudo apt install jq "$1"
@@ -119,7 +112,7 @@ echo "Kopiere Webinterface"
 sudo cp -r ./telerix/* /var/www/html/
 
 echo "Erstelle Uploads Ordner"
-sudo mkdir /var/www/html/uploads
+sudo mkdir -p /var/www/html/uploads
 }
 
 function install_asterisk_files()
@@ -127,14 +120,14 @@ function install_asterisk_files()
 echo "Lösche bereits vorhandene Standarddateien"
 sudo rm /etc/asterisk/extensions.conf
 sudo rm /etc/asterisk/musiconhold.conf
-sudo rm /etc/asterisk/sip.conf
+sudo rm -f /etc/asterisk/sip.conf
 sudo rm /etc/asterisk/codecs.conf
 
 echo "Füge eigene Konfiguration ein:"
 sudo cp ./asterisk_scripts/* /etc/asterisk/
 
 echo "Ansagenverzeichnis erstellen"
-sudo mkdir /usr/share/asterisk/sounds/tx
+sudo mkdir -p /usr/share/asterisk/sounds/tx
 
 echo "Ansagen kopieren"
 sudo cp ./ansagen/*.gsm /usr/share/asterisk/sounds/tx/
@@ -144,15 +137,6 @@ function start_asterisk()
 {
 echo "Lade neue Asteriskkonfiguration"
 sudo systemctl restart asterisk
-}
-
-function configurate_asterisk()
-{
-echo "SIP Zugangsdaten eintragen"
-/var/www/html/set_sipconfig.sh "$sip_user" "$sip_pass" "$sip_reg"
-
-echo "Internetstream eintragen"
-/var/www/html/set_stream.sh "$inetstream"
 }
 
 function change_rights()
@@ -223,8 +207,8 @@ function complete()
    install_applications -y
    install_webinterface
    install_asterisk_files
-   configurate_asterisk
    change_rights
+   setup_warteschleifen "$inetstream" "$sip_user" "$sip_pass" "$sip_reg"
    start_asterisk
    show_localadress
 }
@@ -242,6 +226,7 @@ function complete_config_later()
    install_webinterface
    install_asterisk_files
    change_rights
+   setup_warteschleifen
    start_asterisk
    show_localadress
 }

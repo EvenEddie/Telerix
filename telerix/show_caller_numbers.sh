@@ -1,24 +1,19 @@
 #!/bin/bash
-list=$(sudo asterisk -rx 'sip show channels')
-list=$(echo "$list" | awk -e ' {print $2}')
-list=$(echo "$list" | grep -v "User\/ANR" | grep -v "active")
-list=$(echo "$list" | sed 's/anonymous/Unterdr\&uuml;ckte Rufnummer/g')
-# Im folgenden die Rufnummerzuordnung
-numlst=$(cat ./uploads/nummernsammlung.ns)
-while read line
+# Listet die Rufnummern aller aktuellen Anrufer als <li>-Einträge auf
+sicher() { sed 's/&/\&amp;/g; s/</\&lt;/g; s/>/\&gt;/g'; }
+
+# Felder: 1 = Kanal, 8 = Rufnummer des Anrufers
+sudo asterisk -rx 'core show channels concise' | awk -F'!' '
+   $1 ~ /^PJSIP\// { print ($8 == "" || tolower($8) == "anonymous") ? "-" : $8; n++ }
+   END { if (!n) print "keiner" }' | while read -r nummer
 do
-   number=$(echo "$line" | egrep '[0-9]+' -o)
-   name=$(echo "$line" | egrep '[^0-9]+')
-   list=$(echo "${list/$number/$name}")
-
-   #   list=$(echo "$list" | sed "s/$number/$not/g")
-done < ./uploads/nummernsammlung.ns
-caller=$(echo $list | sed 's/ //g' | grep -v "^$" |  wc -l)
-if [ "$caller" == "0" ]
-then
-   echo "<li>Aktuell kein Anrufer</li>"
-else
-   list=$(echo "$list" | awk -e '{print "<li>"$0"</li>"}')
-fi
-
-echo "$list"
+   case "$nummer" in
+      keiner) echo "<li>Aktuell kein Anrufer</li>" ;;
+      -) echo "<li>Unterdr&uuml;ckte Rufnummer</li>" ;;
+      *)
+         # Name aus der hochgeladenen Liste, falls die Nummer dort steht
+         name=$(NR_GESUCHT="$nummer" awk '{ n = $0; gsub(/[^0-9]/, "", n); t = $0; gsub(/[0-9]/, "", t)
+            if (n != "" && n == ENVIRON["NR_GESUCHT"]) { print t; exit } }' ./uploads/nummernsammlung.ns 2>/dev/null | sed 's/^[[:space:]]*//; s/[[:space:]]*$//')
+         echo "<li>$(echo "${name:-$nummer}" | sicher)</li>" ;;
+   esac
+done

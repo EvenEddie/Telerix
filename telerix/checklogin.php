@@ -1,6 +1,9 @@
 <?php
-   session_start();
-   if($_SESSION['status'] != "logged in")
+   if (session_status() !== PHP_SESSION_ACTIVE)
+   {
+      session_start();
+   }
+   if(($_SESSION['status'] ?? '') != "logged in")
    {
       session_destroy();
       include('index.php');

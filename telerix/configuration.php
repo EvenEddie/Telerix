@@ -7,31 +7,6 @@
 
   <div class="w3-content" style="max-width:980px"><!-- Wrapper start -->
 
- <!-- Internetstream Konfiguration Panel Begin-->
- <div class="w3-panel w3-card-4 w3-blue">
-  <h3 style="color: #ffffff">Internetstream:</h3>
-
-  <?php
-  include("streamconfigpanel.php");
-  ?>
-
-  <br />
-  <br/>
- </div>
-  <!-- Internetstream Konfiguration Panel End-->
-
- <!-- SIP - Konfiguration Begin-->
- <div class="w3-panel w3-card-4 w3-blue">
-  <h3 style="color: #ffffff">SIP-Konfiguration:</h3>
-  <?php
-  include("sipconfigurationpanel.php");
-  ?>
-
-  <br />
-  <br/>
- </div>
-  <!-- SIP - Konfiguration End-->
-
   <!-- Zugangsdaten - Konfiguration Begin-->
   <div class="w3-panel w3-card-4 w3-blue">
   <h3 style="color: #ffffff">Zugangsdaten &auml;ndern:</h3>

@@ -1,0 +1,375 @@
+<?php
+/*
+ * Verwaltung mehrerer Warteschleifen und Rufnummern.
+ * Gespeichert wird in config.json; daraus entstehen die Dateien, die
+ * Asterisk per #tryinclude einliest.
+ */
+
+define('TELERIX_DATA', getenv('TELERIX_DATA') ?: '/var/lib/telerix');
+
+/* Meldung, die dem Benutzer angezeigt werden darf */
+class TelerixFehler extends Exception {}
+
+function h($text)
+{
+   return htmlspecialchars((string)$text, ENT_QUOTES, 'UTF-8');
+}
+
+/* ---------- Speichern ---------- */
+
+function tx_laden()
+{
+   $datei = TELERIX_DATA . '/config.json';
+   if (!is_file($datei))
+   {
+      return ['naechste' => 201, 'schleifen' => [], 'nummern' => []];
+   }
+   $daten = json_decode((string)file_get_contents($datei), true);
+   if (!is_array($daten) || !isset($daten['schleifen'], $daten['nummern'], $daten['naechste']))
+   {
+      throw new TelerixFehler('Die Datei config.json ist beschädigt oder nicht lesbar.');
+   }
+   return $daten;
+}
+
+function tx_schreiben($name, $inhalt, $rechte)
+{
+   $ziel = TELERIX_DATA . '/' . $name;
+   $temp = $ziel . '.neu';
+   @unlink($temp);
+   $alt = umask(0777 & ~$rechte);
+   $ok = @file_put_contents($temp, $inhalt) !== false && @rename($temp, $ziel);
+   umask($alt);
+   if (!$ok)
+   {
+      throw new TelerixFehler("$ziel kann nicht geschrieben werden. Wurde Install.sh oder Update.sh ausgeführt?");
+   }
+}
+
+/* Lädt, ändert und speichert unter einer Sperre */
+function tx_aendern(callable $aenderung)
+{
+   $sperre = @fopen(TELERIX_DATA . '/.lock', 'c');
+   if (!$sperre || !flock($sperre, LOCK_EX))
+   {
+      throw new TelerixFehler(TELERIX_DATA . ' ist nicht beschreibbar. Wurde Install.sh oder Update.sh ausgeführt?');
+   }
+   try
+   {
+      $daten = tx_laden();
+      $aenderung($daten);
+      tx_erzeugen($daten);
+      tx_schreiben('config.json', json_encode($daten, JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE), 0600);
+   }
+   finally
+   {
+      fclose($sperre);
+   }
+}
+
+/* Schreibt die Asterisk-Dateien */
+function tx_erzeugen($daten)
+{
+   $kopf = "; Automatisch erzeugt durch TELERIX - Änderungen gehen verloren\n";
+
+   if (!is_dir(TELERIX_DATA . '/streams') && !@mkdir(TELERIX_DATA . '/streams', 02750))
+   {
+      throw new TelerixFehler('Der Ordner streams kann nicht angelegt werden.');
+   }
+   $moh = $kopf;
+   foreach ($daten['schleifen'] as $name => $s)
+   {
+      tx_schreiben("streams/$name", $s['url'] . "\n", 0640);
+      $moh .= "\n[$name]\nmode=custom\napplication=/usr/local/bin/telerix-stream $name\n";
+   }
+   foreach (glob(TELERIX_DATA . '/streams/*') as $datei)
+   {
+      if (!isset($daten['schleifen'][basename($datei)]))
+      {
+         unlink($datei);
+      }
+   }
+
+   // Anrufe kommen je nach Anbieter von wechselnden Adressen. Deshalb nimmt der
+   // Endpunkt "anonymous" alle an; erreichbar sind dort nur die Warteschleifen.
+   $sip = $kopf . <<<'CONF'
+
+[global]
+type=global
+user_agent=TELERIX 0.02
+
+[telerix-udp]
+type=transport
+protocol=udp
+bind=0.0.0.0:5060
+
+[anonymous]
+type=endpoint
+context=sip-in
+disallow=all
+allow=alaw,ulaw,g722,gsm
+direct_media=no
+rtp_symmetric=yes
+force_rport=yes
+rewrite_contact=yes
+trust_id_inbound=yes
+
+CONF;
+   $ext = $kopf . "\n[sip-in]\n";
+   foreach ($daten['nummern'] as $id => $n)
+   {
+      $passwort = str_replace(';', '\;', $n['passwort']);
+      // Kurze Laufzeit hält die Verbindung durch den Router offen. Nach Fehlern
+      // wird unbegrenzt weiter versucht, sonst bliebe die Nummer dauerhaft stumm.
+      $sip .= <<<CONF
+
+[telerix-$id]
+type=auth
+auth_type=userpass
+username=$n[benutzer]
+password= $passwort
+
+[telerix-$id]
+type=registration
+transport=telerix-udp
+outbound_auth=telerix-$id
+server_uri=sip:$n[registrar]
+client_uri=sip:$n[benutzer]@$n[registrar]
+contact_user=$id
+expiration=120
+retry_interval=30
+forbidden_retry_interval=300
+fatal_retry_interval=300
+max_retries=1000000
+auth_rejection_permanent=no
+
+CONF;
+      $ext .= "exten = $id,1,Ringing()\nsame = n,Answer()\nsame = n,Wait(1)\n";
+      if ($n['ansage'])
+      {
+         $ext .= "same = n,Playback(tx/willkommen-gottesdienst)\nsame = n,Wait(1)\n";
+      }
+      $ext .= "same = n,MusicOnHold($n[schleife])\nsame = n,Hangup()\n\n";
+   }
+   tx_schreiben('musiconhold.conf', $moh, 0640);
+   tx_schreiben('pjsip.conf', $sip, 0640);
+   tx_schreiben('extensions.conf', $ext, 0640);
+}
+
+/* ---------- Eingaben prüfen ---------- */
+
+function tx_pruefe_schleifenname($name)
+{
+   if (!preg_match('/^[a-z0-9_-]{1,40}$/D', $name))
+   {
+      throw new TelerixFehler('Der Name darf nur a-z, 0-9, - und _ enthalten (höchstens 40 Zeichen).');
+   }
+   if (in_array($name, ['general', 'default'], true))
+   {
+      throw new TelerixFehler("Der Name „{$name}“ ist von Asterisk reserviert.");
+   }
+   return $name;
+}
+
+function tx_pruefe_url($url)
+{
+   $url = trim($url);
+   if (!preg_match('~^https?://[^\s/?#]+[!-\~]*$~Di', $url) || strlen($url) > 1000)
+   {
+      throw new TelerixFehler('Bitte eine vollständige Stream-URL eingeben, die mit http:// oder https:// beginnt.');
+   }
+   return preg_replace_callback('~^https?~i', function ($m) { return strtolower($m[0]); }, $url);
+}
+
+/* $alt: bisheriger Eintrag beim Bearbeiten; ein leeres Passwort behält das alte */
+function tx_pruefe_nummer($daten, $eingabe, $id = null)
+{
+   $alt = $id === null ? null : $daten['nummern'][$id];
+   $n = [
+      'name' => trim($eingabe['name'] ?? ''),
+      'benutzer' => trim($eingabe['benutzer'] ?? ''),
+      'passwort' => $eingabe['passwort'] ?? '',
+      'registrar' => strtolower(trim($eingabe['registrar'] ?? '')),
+      'schleife' => $eingabe['schleife'] ?? '',
+      'ansage' => !empty($eingabe['ansage']),
+   ];
+   if ($n['passwort'] === '' && $alt)
+   {
+      $n['passwort'] = $alt['passwort'];
+   }
+   if (!preg_match('/^[^\p{C}]{1,60}$/Du', $n['name']))
+   {
+      throw new TelerixFehler('Bitte eine Rufnummer oder Bezeichnung eingeben (höchstens 60 Zeichen).');
+   }
+   if (!preg_match('/^[A-Za-z0-9.+_-]{1,80}$/D', $n['benutzer']))
+   {
+      throw new TelerixFehler('Die SIP-ID darf nur Buchstaben, Ziffern und . + _ - enthalten.');
+   }
+   if (!preg_match('/^[!-~]{1,100}$/D', $n['passwort']))
+   {
+      throw new TelerixFehler('Das SIP-Passwort fehlt oder enthält Leerzeichen, Umlaute oder andere Sonderbuchstaben.');
+   }
+   if (!preg_match('/^[a-z0-9]([a-z0-9.-]{0,250}[a-z0-9])?(:[0-9]{1,5})?$/D', $n['registrar']))
+   {
+      throw new TelerixFehler('Bitte einen gültigen Registrar eingeben, z. B. sipgate.de.');
+   }
+   if (!isset($daten['schleifen'][$n['schleife']]))
+   {
+      throw new TelerixFehler('Bitte eine vorhandene Warteschleife auswählen.');
+   }
+   foreach ($daten['nummern'] as $andere => $b)
+   {
+      if ((string)$andere !== (string)$id && $b['benutzer'] === $n['benutzer'] && $b['registrar'] === $n['registrar'])
+      {
+         throw new TelerixFehler("Diese SIP-ID ist bereits als „{$b['name']}“ eingetragen.");
+      }
+   }
+   return $n;
+}
+
+/* Vergibt eine neue interne Durchwahl (201, 202, ...) */
+function tx_neue_id(&$daten)
+{
+   return (string)$daten['naechste']++;
+}
+
+/* ---------- Asterisk ---------- */
+
+/* Liefert die Ausgabezeilen oder null bei Fehler */
+function tx_ctl(...$argumente)
+{
+   $befehl = getenv('TELERIX_CTL') ?: 'sudo -n /usr/local/sbin/telerix-ctl';
+   exec($befehl . ' ' . implode(' ', array_map('escapeshellarg', $argumente)) . ' 2>/dev/null', $zeilen, $code);
+   return $code === 0 ? $zeilen : null;
+}
+
+function tx_dauer($sekunden)
+{
+   $s = (int)$sekunden;
+   if ($s < 60) return "$s s";
+   if ($s < 3600) return intdiv($s, 60) . ' min';
+   if ($s < 86400) return intdiv($s, 3600) . ' h ' . intdiv($s % 3600, 60) . ' min';
+   return intdiv($s, 86400) . ' T ' . intdiv($s % 86400, 3600) . ' h';
+}
+
+function tx_anrufer($anzahl)
+{
+   return $anzahl == 1 ? '1 Zuhörer' : "$anzahl Zuhörer";
+}
+
+/* Anzeigetexte: ['schleifen'|'nummern' => [id => [text, art, zuhoerer]]], art: ok|aus|fehler */
+function tx_status($daten)
+{
+   $zeilen = tx_ctl('status');
+   $laeuft = $reg = $proSchleife = $proNummer = [];
+   $asterisk = false;
+   foreach ($zeilen ?? [] as $zeile)
+   {
+      $f = explode("\t", $zeile);
+      switch ($f[0])
+      {
+         case 'ASTERISK': $asterisk = $f[1] === 'up'; break;
+         case 'STREAM': $laeuft[$f[1]] = $f[2]; break;
+         case 'REG': $reg[$f[1]] = $f[2]; break;
+         case 'CALL':
+            $proNummer[$f[1]] = ($proNummer[$f[1]] ?? 0) + 1;
+            $proSchleife[$f[2]] = ($proSchleife[$f[2]] ?? 0) + 1;
+            break;
+      }
+   }
+   $aus = ['schleifen' => [], 'nummern' => []];
+   foreach ($daten['schleifen'] as $name => $s)
+   {
+      $an = isset($laeuft[$name]);
+      $aus['schleifen'][$name] = [
+         $an ? 'läuft seit ' . tx_dauer($laeuft[$name]) : 'inaktiv',
+         $an ? 'ok' : 'aus',
+         tx_anrufer($proSchleife[$name] ?? 0)];
+   }
+   foreach ($daten['nummern'] as $id => $n)
+   {
+      $z = $reg[$id] ?? '';
+      if (!$asterisk) $text = ['Asterisk aus', 'fehler'];
+      elseif ($z === 'Registered') $text = ['angemeldet', 'ok'];
+      elseif ($z === 'Rejected') $text = ['abgelehnt', 'fehler'];
+      else $text = ['nicht angemeldet', 'aus'];
+      $aus['nummern'][$id] = [$text[0], $text[1], tx_anrufer($proNummer[$id] ?? 0)];
+   }
+   return $aus;
+}
+
+/* ---------- Formulare ---------- */
+
+function tx_token()
+{
+   if (empty($_SESSION['token']))
+   {
+      $_SESSION['token'] = bin2hex(random_bytes(16));
+   }
+   return $_SESSION['token'];
+}
+
+function tx_formular($aktion, $id = null)
+{
+   return '<input type="hidden" name="token" value="' . h(tx_token()) . '">'
+      . '<input type="hidden" name="aktion" value="' . h($aktion) . '">'
+      . ($id === null ? '' : '<input type="hidden" name="id" value="' . h($id) . '">');
+}
+
+/*
+ * Führt bei POST die passende Aktion aus und leitet danach auf die Seite
+ * zurück, damit Neuladen nichts doppelt ausführt. Liefert bei GET die Meldung
+ * der letzten Aktion: [text, istFehler, eingaben] oder null.
+ */
+function tx_verarbeiten($seite, $aktionen)
+{
+   if ($_SERVER['REQUEST_METHOD'] !== 'POST')
+   {
+      $meldung = $_SESSION['meldung'] ?? null;
+      unset($_SESSION['meldung']);
+      return $meldung;
+   }
+   $p = array_filter($_POST, 'is_string');
+   try
+   {
+      if (!hash_equals(tx_token(), $p['token'] ?? ''))
+      {
+         throw new TelerixFehler('Die Sitzung ist abgelaufen. Bitte noch einmal versuchen.');
+      }
+      if (!isset($aktionen[$p['aktion'] ?? '']))
+      {
+         throw new TelerixFehler('Unbekannte Aktion.');
+      }
+      $_SESSION['meldung'] = [$aktionen[$p['aktion']]($p), false, []];
+   }
+   catch (TelerixFehler $e)
+   {
+      unset($p['passwort'], $p['token']);
+      $_SESSION['meldung'] = [$e->getMessage(), true, $p];
+   }
+   header("Location: $seite", true, 303);
+   exit();
+}
+
+/* Hängt einen Hinweis an, wenn Asterisk die Änderung nicht übernehmen konnte */
+function tx_mit_reload($text, ...$befehle)
+{
+   foreach ($befehle as $b)
+   {
+      if (tx_ctl(...(array)$b) === null)
+      {
+         return $text . ' Asterisk konnte die Änderung aber nicht übernehmen. Läuft der Dienst?';
+      }
+   }
+   return $text;
+}
+
+function tx_pille($bereich, $id, $status)
+{
+   return '<span class="tx-pille tx-' . h($status[1]) . '" data-status="' . h("$bereich/$id") . '">' . h($status[0]) . '</span>';
+}
+
+function tx_zuhoerer($bereich, $id, $status)
+{
+   return '<span data-zuhoerer="' . h("$bereich/$id") . '">' . h($status[2]) . '</span>';
+}

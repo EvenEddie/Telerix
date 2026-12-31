@@ -1,2 +1,3 @@
 #!/bin/bash
-sed -n '3p' /etc/asterisk/stream.sh | sed 's/streamurl=//g' | sed 's/"//g'
+# Gibt die Adressen aller Warteschleifen aus, eine pro Zeile
+cat /var/lib/telerix/streams/* 2>/dev/null

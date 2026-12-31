@@ -1,0 +1,62 @@
+#!/bin/bash
+# Hilfsprogramm für das Webinterface, läuft per sudo als root.
+#   telerix-ctl status         Zustand als "TYP<TAB>..."-Zeilen
+#   telerix-ctl reset NAME     nur den ffmpeg-Prozess dieser Schleife beenden
+#   telerix-ctl reload-moh     Warteschleifen neu laden
+#   telerix-ctl reload-sip     Rufnummern und Wählplan neu laden
+PATH=/usr/sbin:/usr/bin:/sbin:/bin
+
+# Gibt "PID NAME" für jede laufende Schleife aus
+function stream_pids()
+{
+local dir arg
+for dir in /proc/[0-9]*
+do
+   [ "$(cat "$dir/comm" 2>/dev/null)" == "ffmpeg" ] || continue
+   while IFS= read -r -d '' arg
+   do
+      if [[ "$arg" =~ ^comment=telerix:([a-z0-9_-]+)$ ]]
+      then
+         echo "${dir#/proc/} ${BASH_REMATCH[1]}"
+      fi
+   done < "$dir/cmdline" 2>/dev/null
+done
+}
+
+case "$1" in
+   status)
+      stream_pids | while read -r pid name
+      do
+         secs=$(ps -o etimes= -p "$pid" | tr -d ' ')
+         [ -n "$secs" ] && printf 'STREAM\t%s\t%s\n' "$name" "$secs"
+      done
+      if ! channels=$(asterisk -rx 'core show channels concise' 2>/dev/null)
+      then
+         printf 'ASTERISK\tdown\n'
+         exit 0
+      fi
+      printf 'ASTERISK\tup\n'
+      # Zeilen wie: " telerix-201/sip:sipgate.de   telerix-201   Registered  (exp. 99s)"
+      asterisk -rx 'pjsip show registrations' | awk '$1 ~ /^telerix-[0-9]+\// {
+         split($1, teile, "/"); print "REG\t" substr(teile[1], 9) "\t" $3 }'
+      echo "$channels" | awk -F'!' '$6 == "MusicOnHold" { print "CALL\t" $3 "\t" $7 }'
+      ;;
+   reset)
+      [[ "$2" =~ ^[a-z0-9_-]{1,40}$ ]] || { echo "Ungültiger Name" >&2; exit 2; }
+      stream_pids | while read -r pid name
+      do
+         [ "$name" == "$2" ] && kill "$pid"
+      done
+      exit 0
+      ;;
+   reload-moh)
+      asterisk -rx 'moh reload'
+      ;;
+   reload-sip)
+      asterisk -rx 'dialplan reload' && asterisk -rx 'pjsip reload'
+      ;;
+   *)
+      sed -n '2,6p' "$0" >&2
+      exit 2
+      ;;
+esac

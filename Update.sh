@@ -36,6 +36,8 @@ echo " "
 
 ### Hilfsfunktionen ###
 
+source ./system/setup.sh
+
 function safetyquestion()
 {
 echo "   Dieses Skript wird Telerix aktualisieren."
@@ -142,6 +144,15 @@ function update_webinterface()
    safetyquestion
    install_webinterface
    change_rights
+   setup_warteschleifen
+   if [ "$asterisk_neustart" == "ja" ]
+   then
+      echo "Starte Asterisk neu (Umstellung auf PJSIP)"
+      sudo systemctl restart asterisk
+   else
+      /usr/local/sbin/telerix-ctl reload-moh
+      /usr/local/sbin/telerix-ctl reload-sip
+   fi
 }
 
 ### Anwendungsstart ###

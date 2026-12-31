@@ -1,0 +1,14 @@
+#!/bin/bash
+# Wird von Asterisk (musiconhold, mode=custom) je Warteschleife gestartet.
+# Aufruf: telerix-stream NAME
+# Die Adresse steht in einer Datei, damit sie nie durch eine Shell läuft.
+name="$1"
+[[ "$name" =~ ^[a-z0-9_-]{1,40}$ ]] || exit 1
+url=$(head -n1 "${TELERIX_DATA:-/var/lib/telerix}/streams/$name") || exit 1
+[[ "$url" =~ ^https?:// ]] || exit 1
+
+# Am Kommentar "telerix:NAME" erkennt telerix-ctl den Prozess wieder.
+exec ffmpeg -nostdin -loglevel error \
+   -protocol_whitelist http,https,tcp,tls,crypto,httpproxy \
+   -rw_timeout 15000000 -reconnect 1 -reconnect_streamed 1 -reconnect_delay_max 5 \
+   -i "$url" -vn -metadata "comment=telerix:$name" -ac 1 -ar 8000 -f s16le -

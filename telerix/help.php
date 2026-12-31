@@ -59,17 +59,14 @@
 
 <!-- Frage 04 -->
 <button onclick="klappmenu('Frage 04')" class="w3-button w3-block w3-left-align w3-light-blue">
-<h6>Was tun wenn das Webinterface Zeichen aus der Konfiguration entfernt?</h6></button>
+<h6>Wie richte ich mehrere Rufnummern und Warteschleifen ein?</h6></button>
 
 <div id="Frage 04" class="w3-hide w3-container w3-light-blue">
-  <p>Wenn aus der Streamadresse oder den SIP-Daten Zeichen verschwinden,
-     liegt das an einem Sicherheitsmechanismus von Telerix.<br />
-     Benutztereingaben werden n&auml;mlich von allen Sonderzeichen bereinigt.<br />
-     Hintergrund ist, das es unm&ouml;glich gemacht werden soll, durch Eingabe
-     von speziellen Zeichen, die Eingabe zu beenden und eigene Kommandos auf
-     dem Server auszuf&uuml;hren.</p>
-     <p>In diesem Fall kontaktieren Sie bitte die Entwickler und teilen sie das Zeichen mit,
-        da hier ein legales Zeichen vermutlich weggefiltert wurde.</p>
+  <p>Lege unter <a href="warteschleifen.php">Warteschleifen</a> f&uuml;r jeden Stream eine Schleife an.
+     Trage danach unter <a href="rufnummern.php">Rufnummern</a> jedes SIP-Konto ein und w&auml;hle aus,
+     welche Schleife die Anrufer h&ouml;ren.</p>
+  <p>&bdquo;abgelehnt&ldquo; bei einer Rufnummer hei&szlig;t, dass der Anbieter SIP-ID oder Passwort nicht akzeptiert.
+     Bleibt eine Warteschleife &bdquo;inaktiv&ldquo;, ist ihre Stream-URL nicht erreichbar.</p>
 </div>
 <!-- End -->
 
