@@ -282,16 +282,17 @@ function tx_status($daten)
    {
       $an = isset($laeuft[$name]);
       $aus['schleifen'][$name] = [
-         $an ? 'läuft seit ' . tx_dauer($laeuft[$name]) : 'inaktiv',
-         $an ? 'ok' : 'aus',
+         $zeilen === null ? 'kein Zugriff' : ($an ? 'läuft seit ' . tx_dauer($laeuft[$name]) : 'inaktiv'),
+         $zeilen === null ? 'fehler' : ($an ? 'ok' : 'aus'),
          tx_anrufer($proSchleife[$name] ?? 0)];
    }
    foreach ($daten['nummern'] as $id => $n)
    {
       $z = $reg[$id] ?? '';
-      if (!$asterisk) $text = ['Asterisk aus', 'fehler'];
+      if ($zeilen === null) $text = ['kein Zugriff', 'fehler'];
+      elseif (!$asterisk) $text = ['Asterisk aus', 'fehler'];
       elseif ($z === 'Registered') $text = ['angemeldet', 'ok'];
-      elseif ($z === 'Rejected') $text = ['abgelehnt', 'fehler'];
+      elseif ($z === 'Rejected') $text = ['fehlgeschlagen', 'fehler'];
       else $text = ['nicht angemeldet', 'aus'];
       $aus['nummern'][$id] = [$text[0], $text[1], tx_anrufer($proNummer[$id] ?? 0)];
    }
@@ -358,7 +359,9 @@ function tx_mit_reload($text, ...$befehle)
    {
       if (tx_ctl(...(array)$b) === null)
       {
-         return $text . ' Asterisk konnte die Änderung aber nicht übernehmen. Läuft der Dienst?';
+         return $text . (tx_ctl('status') === null
+            ? ' Das Webinterface darf Asterisk aber nicht steuern. Bitte Update.sh ausführen.'
+            : ' Asterisk konnte die Änderung aber nicht übernehmen. Läuft der Dienst?');
       }
    }
    return $text;

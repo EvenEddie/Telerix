@@ -24,6 +24,8 @@ then
 fi
 rm -f "$rule"
 
+erlaube_apache_sudo
+
 # Übernimmt beim ersten Mal die Zugangsdaten: die bei der Installation
 # eingegebenen oder die aus den alten Asterisk-Dateien. Sonst werden nur die
 # Asterisk-Dateien neu erzeugt. Muss vor dem Anpassen der Dateien laufen.
@@ -38,6 +40,34 @@ rm -f /var/lib/telerix/sip_register.conf
 chown -R www-data:asterisk /var/lib/telerix
 setup_internes_telefon /etc/asterisk
 patch_asterisk_files /etc/asterisk
+}
+
+# Ab Ubuntu 26.04 sperrt der Apache-Dienst den Zugriff auf /etc/sudoers und
+# Teile von /proc. Das Webinterface braucht beides, um Asterisk zu steuern.
+# Nur diese Sperren werden aufgehoben, alle anderen bleiben bestehen.
+function erlaube_apache_sudo()
+{
+local unit=/usr/lib/systemd/system/apache2.service
+local ziel=/etc/systemd/system/apache2.service.d/telerix.conf
+grep -q '^InaccessiblePaths=.*sudoers' "$unit" 2>/dev/null || return 0
+
+mkdir -p "${ziel%/*}"
+{
+   echo "# Erzeugt durch TELERIX, siehe system/setup.sh"
+   echo "[Service]"
+   echo "ProcSubset=all"
+   echo "InaccessiblePaths="
+   grep '^InaccessiblePaths=' "$unit" | grep -v sudoers
+} > "$ziel.neu"
+if cmp -s "$ziel.neu" "$ziel"
+then
+   rm "$ziel.neu"
+   return 0
+fi
+mv "$ziel.neu" "$ziel"
+echo "Erlaube dem Webinterface die Steuerung von Asterisk"
+systemctl daemon-reload
+systemctl restart apache2
 }
 
 # Übernimmt das interne Telefon 6001 mit seinem bisherigen Passwort aus sip.conf
