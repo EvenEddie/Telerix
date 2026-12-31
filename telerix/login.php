@@ -1,24 +1,15 @@
 <?php
-   include('userdata.php');
-   $username=$_POST['tuser'];
-   $password=$_POST['tpass'];
-   //echo password_hash($password,PASSWORD_DEFAULT); Funktion um ein Passwort zu erstellen
+include('userdata.php');
+$benutzer = $_POST['tuser'] ?? '';
+$passwort = $_POST['tpass'] ?? '';
 
-   if($username != $requser)
-   {
-      include('index.php');
-      exit();
-   }
-   //$reqpass='$2y$10$ECffelL3xKhlV.35g/K62ucl8uYCTc5GiQ2RWwDuhi/2Sk3AZx1pe';
-
-   if(password_verify($password, $reqpass)) {
-      /* User ist authentifiziert - Starte Session*/
-      session_start();
-      $_SESSION['status'] = "logged in";
-      include('start.php');
-   }
-   else
-   {
-      include('index.php');
-   }
-?>
+if (is_string($benutzer) && is_string($passwort) && $benutzer === $requser && password_verify($passwort, $reqpass))
+{
+   session_start();
+   session_regenerate_id(true);
+   $_SESSION['status'] = 'logged in';
+   header('Location: start.php', true, 303);
+   exit;
+}
+$login_fehler = $_SERVER['REQUEST_METHOD'] === 'POST';
+include('index.php');

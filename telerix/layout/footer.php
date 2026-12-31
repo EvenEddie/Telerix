@@ -1,8 +1,4 @@
- <!-- Footer -->
-<footer class="w3-container w3-padding-16 w3-center" style="background-color: #d4e1ff"> 
- <p>TELERIX 0.02 - April 2020</a></p>
-</footer>
-
+<footer class="tx-fuss">TELERIX 0.02 – April 2020</footer>
+<script src="telerix.js?v=<?= filemtime(__DIR__ . '/../telerix.js') ?>"></script>
 </body>
 </html>
-

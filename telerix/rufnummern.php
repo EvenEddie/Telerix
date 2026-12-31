@@ -78,12 +78,9 @@ function nummer_felder($daten, $n, $neu)
 
 include('./layout/navbar.php');
 ?>
-<link rel="stylesheet" href="telerix.css">
 <main class="tx">
 <h1>Rufnummern</h1>
-<?php if ($meldung): ?>
-<p class="tx-meldung<?= $meldung[1] ? ' tx-meldung-fehler' : '' ?>" role="status"><?= h($meldung[0]) ?></p>
-<?php endif ?>
+<?php tx_meldung($meldung) ?>
 
 <?php foreach ($daten['nummern'] as $id => $n):
    $offen = ($alt['aktion'] ?? '') === 'aendern' && ($alt['id'] ?? '') === (string)$id;
@@ -119,5 +116,4 @@ include('./layout/navbar.php');
 </section>
 <p class="tx-klein">Mehrere Rufnummern können dieselbe Warteschleife nutzen. Nach dem Speichern dauert die Anmeldung beim Anbieter meist unter 10, manchmal bis zu 30 Sekunden.</p>
 </main>
-<script src="telerix.js"></script>
 <?php include('./layout/footer.php'); ?>

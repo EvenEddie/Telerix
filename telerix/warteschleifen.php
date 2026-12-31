@@ -73,12 +73,9 @@ $neu = ($alt['aktion'] ?? '') === 'anlegen' ? $alt : [];
 
 include('./layout/navbar.php');
 ?>
-<link rel="stylesheet" href="telerix.css">
 <main class="tx">
 <h1>Radio-Warteschleifen</h1>
-<?php if ($meldung): ?>
-<p class="tx-meldung<?= $meldung[1] ? ' tx-meldung-fehler' : '' ?>" role="status"><?= h($meldung[0]) ?></p>
-<?php endif ?>
+<?php tx_meldung($meldung) ?>
 
 <?php foreach ($daten['schleifen'] as $name => $s):
    $name = (string)$name;
@@ -131,5 +128,4 @@ include('./layout/navbar.php');
 <form method="post"><?= tx_formular('neuladen') ?><button class="tx-knopf">Asterisk-Konfiguration neu laden</button></form>
 <p class="tx-klein">Zurücksetzen beendet nur den ffmpeg-Prozess dieser Schleife; Asterisk startet ihn neu. Beim Anlegen und Löschen starten alle Schleifen kurz neu. Bleibt eine Schleife „inaktiv“, ist ihre URL nicht erreichbar.</p>
 </main>
-<script src="telerix.js"></script>
 <?php include('./layout/footer.php'); ?>

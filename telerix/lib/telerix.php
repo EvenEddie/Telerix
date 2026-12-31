@@ -411,7 +411,8 @@ function tx_verarbeiten($seite, $aktionen)
    }
    catch (TelerixFehler $e)
    {
-      unset($p['passwort'], $p['token']);
+      // Passwörter nie in der Sitzung ablegen
+      $p = array_filter($p, function ($feld) { return $feld !== 'token' && strpos($feld, 'passwort') !== 0; }, ARRAY_FILTER_USE_KEY);
       $_SESSION['meldung'] = [$e->getMessage(), true, $p];
    }
    header("Location: $seite", true, 303);
@@ -431,6 +432,15 @@ function tx_mit_reload($text, ...$befehle)
       }
    }
    return $text;
+}
+
+/* Zeigt die Meldung aus tx_verarbeiten() oder tx_zurueck() */
+function tx_meldung($meldung)
+{
+   if ($meldung)
+   {
+      echo '<p class="tx-meldung' . ($meldung[1] ? ' tx-meldung-fehler' : '') . '" role="status">' . h($meldung[0]) . "</p>\n";
+   }
 }
 
 function tx_pille($bereich, $id, $status)
