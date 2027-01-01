@@ -22,8 +22,8 @@ catch (TelerixFehler $e) { $gruppen = null; }
    <p class="tx-klein">Warteschleife: <?= h($g['schleife']) ?></p>
 <?php endif; if ($g['anrufer']): ?>
    <ul class="tx-liste">
-<?php foreach ($g['anrufer'] as [$anrufer, $sekunden, $kennung]): ?>
-      <li><span><?= h($anrufer) ?></span><span class="tx-klein">seit <?= tx_dauer($sekunden) ?></span>
+<?php foreach ($g['anrufer'] as [$anrufer, $sekunden, $kennung, $hd]): ?>
+      <li><span><?= h($anrufer) ?></span><span class="tx-klein"><?= $hd ? 'HD · ' : '' ?>seit <?= tx_dauer($sekunden) ?></span>
          <form method="post" action="start.php" data-frage="<?= h("$anrufer trennen?") ?>"><?= tx_formular('trennen', $kennung) ?><button class="tx-knopf tx-klein-knopf" aria-label="<?= h("$anrufer trennen") ?>">Trennen</button></form></li>
 <?php endforeach ?>
    </ul>
