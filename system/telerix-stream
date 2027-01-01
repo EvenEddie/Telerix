@@ -1,6 +1,7 @@
 #!/usr/bin/perl
 # Wird von Asterisk (musiconhold, mode=custom) je Warteschleife gestartet und
-# liefert den Ton als 16-Bit-PCM mit 8000 Hz.
+# liefert den Ton als 16-Bit-PCM mit 16000 Hz (HD-Telefonie). Für Anrufer ohne
+# HD rechnet Asterisk auf 8000 Hz um. Muss zu format=slin16 in musiconhold.conf passen.
 #   telerix-stream NAME          ffmpeg läuft nur, solange jemand zuhört
 #   telerix-stream warten NAME   vom Wählplan: Stream anfordern und warten, bis er bereit ist
 #
@@ -35,7 +36,7 @@ if ($warten)
    exit 0;
 }
 
-use constant SEKUNDE => 16000;
+use constant { RATE => 16000, SEKUNDE => 32000 }; # Hz, Bytes je Sekunde
 my ($url, %o, $pid, $quelle, $puffer, $gestartet, $bereit);
 my ($chef, $an, $pruefen, $leer) = (1, 0, 0, 0);
 
@@ -77,7 +78,7 @@ sub starten
    push @filter, 'highpass=f=200', 'lowpass=f=3400' if $o{telefonfilter};
    push @filter, 'dynaudnorm=f=250:g=11' if $o{angleichen};
    push @filter, "volume=$o{lautstaerke}dB", 'alimiter=limit=0.95:level=0' if $o{lautstaerke};
-   push @filter, 'aresample=8000', 'aformat=sample_fmts=s16:channel_layouts=mono';
+   push @filter, 'aresample=' . RATE, 'aformat=sample_fmts=s16:channel_layouts=mono';
    ($puffer, $bereit, $gestartet) = ('', 0, time);
    pipe($quelle, my $ziel) or exit 1;
    defined($pid = fork) or exit 1;
@@ -89,7 +90,7 @@ sub starten
       exec 'ffmpeg', qw(-nostdin -loglevel error -protocol_whitelist http,https,tcp,tls,crypto,httpproxy),
          '-rw_timeout', $o{wartezeit} * 1000000, qw(-reconnect 1 -reconnect_streamed 1 -reconnect_delay_max 5),
          '-i', $url, '-vn', '-af', join(',', @filter), '-metadata', "comment=telerix:$name",
-         qw(-ac 1 -ar 8000 -f s16le -) or POSIX::_exit(1);
+         qw(-ac 1 -ar), RATE, qw(-f s16le -) or POSIX::_exit(1);
    }
    close $ziel;
 }

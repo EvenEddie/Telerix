@@ -16,7 +16,7 @@ define('TELERIX_OPTIONEN', [
    'lautstaerke' => [0, -20, 20, 'Lautstärke in dB'],
    'wartezeit' => [15, 5, 60, 'Neu verbinden nach Sekunden ohne Daten'],
    'angleichen' => [0, 0, 1, 'Lautstärke automatisch angleichen'],
-   'telefonfilter' => [0, 0, 1, 'Telefonfilter (200–3400 Hz)'],
+   'telefonfilter' => [0, 0, 1, 'Telefonfilter (200–3400 Hz, nimmt den HD-Klang weg)'],
    'dauerbetrieb' => [0, 0, 1, 'Auch ohne Anrufer weiterlaufen lassen'],
 ]);
 
@@ -104,7 +104,7 @@ function tx_erzeugen($daten)
          $stream .= "$option=$wert\n";
       }
       tx_schreiben("streams/$name", $stream, 0640);
-      $moh .= "\n[$name]\nmode=custom\napplication=/usr/local/bin/telerix-stream $name\n";
+      $moh .= "\n[$name]\nmode=custom\nformat=slin16\napplication=/usr/local/bin/telerix-stream $name\n";
    }
    foreach (glob(TELERIX_DATA . '/streams/*') as $datei)
    {
@@ -128,7 +128,8 @@ bind=0.0.0.0:5060
 type=endpoint
 context=sip-in
 disallow=all
-allow=alaw,ulaw,g722,gsm
+allow=g722,alaw,ulaw,gsm
+codec_prefs_incoming_offer=prefer:configured,operation:intersect,keep:all,transcode:allow
 direct_media=no
 rtp_symmetric=yes
 force_rport=yes
@@ -381,7 +382,7 @@ function tx_trennen($kennung)
 
 /*
  * Aktuelle Anrufer je Zielrufnummer:
- * [Durchwahl => ['name', 'schleife', 'anrufer' => [[Name oder Nummer, Sekunden, Kennung], ...]]]
+ * [Durchwahl => ['name', 'schleife', 'anrufer' => [[Name oder Nummer, Sekunden, Kennung, HD], ...]]]
  * oder null, wenn Asterisk nicht antwortet.
  */
 function tx_anrufer_gruppen()
@@ -396,6 +397,13 @@ function tx_anrufer_gruppen()
       if (tx_aktiv($n)) $gruppen[$id] = $gruppe;
       else $ruhend[$id] = $gruppe;
    }
+   // Anrufe mit G.722 (HD-Telefonie): dort steht der Kanal ohne "PJSIP/"
+   $hd = [];
+   exec("sudo asterisk -rx 'pjsip show channelstats' 2>/dev/null", $zeilen);
+   foreach ($zeilen as $zeile)
+   {
+      if (preg_match('/(\S+-[0-9a-f]{8})\s+\S+\s+g722\s/', $zeile, $t)) $hd["PJSIP/$t[1]"] = true;
+   }
    $namen = [];
    foreach (tx_nummernliste() as [$name, $nummer])
    {
@@ -409,7 +417,7 @@ function tx_anrufer_gruppen()
       if (!isset($gruppen[$id])) $gruppen[$id = 'andere'] = $gruppen['andere'] ?? ['name' => 'Andere', 'schleife' => '', 'anrufer' => []];
       $nummer = $f[7] ?? '';
       $text = $nummer === '' || strtolower($nummer) === 'anonymous' ? 'Unterdrückte Rufnummer' : ($namen["n$nummer"] ?? $nummer);
-      $gruppen[$id]['anrufer'][] = [$text, (int)($f[11] ?? 0), $kennung];
+      $gruppen[$id]['anrufer'][] = [$text, (int)($f[11] ?? 0), $kennung, isset($hd[$f[0]])];
    }
    return $gruppen;
 }
