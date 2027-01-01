@@ -349,14 +349,47 @@ function tx_nummernliste()
 }
 
 /*
+ * Laufende Anrufe als [eindeutige Kennung => Felder] oder null, wenn Asterisk
+ * nicht antwortet. Felder: 0 Kanal, 2 Durchwahl, 5 Anwendung, 7 Rufnummer des Anrufers, 11 Dauer
+ */
+function tx_kanaele()
+{
+   exec("sudo asterisk -rx 'core show channels concise' 2>/dev/null", $zeilen, $code);
+   if ($code !== 0) return null;
+   $kanaele = [];
+   foreach ($zeilen as $zeile)
+   {
+      $f = explode('!', $zeile);
+      if (strpos($f[0], 'PJSIP/') === 0) $kanaele[end($f)] = $f;
+   }
+   return $kanaele;
+}
+
+/*
+ * Legt einen einzelnen Anrufer auf. Die Kennung gilt nur für diesen einen Anruf,
+ * eine veraltete Seite trifft also nie jemand anderen.
+ */
+function tx_trennen($kennung)
+{
+   $kanaele = tx_kanaele();
+   if ($kanaele === null) throw new TelerixFehler('Asterisk antwortet nicht.');
+   if (!isset($kanaele[$kennung])) throw new TelerixFehler('Dieser Anrufer hat schon aufgelegt.');
+   exec('sudo asterisk -rx ' . escapeshellarg('channel request hangup ' . $kanaele[$kennung][0]) . ' 2>/dev/null', $aus, $code);
+   if ($code !== 0) throw new TelerixFehler('Der Anrufer konnte nicht getrennt werden.');
+   // Beim Warten auf den Stream legt Asterisk erst danach auf
+   return ($kanaele[$kennung][5] ?? '') === 'System'
+      ? 'Bei diesem Anrufer klingelt es noch. Er wird spätestens in 15 Sekunden getrennt.' : 'Anrufer getrennt.';
+}
+
+/*
  * Aktuelle Anrufer je Zielrufnummer:
- * [Durchwahl => ['name', 'schleife', 'anrufer' => [[Name oder Nummer, Sekunden], ...]]]
+ * [Durchwahl => ['name', 'schleife', 'anrufer' => [[Name oder Nummer, Sekunden, Kennung], ...]]]
  * oder null, wenn Asterisk nicht antwortet.
  */
 function tx_anrufer_gruppen()
 {
-   exec("sudo asterisk -rx 'core show channels concise' 2>/dev/null", $zeilen, $code);
-   if ($code !== 0) return null;
+   $kanaele = tx_kanaele();
+   if ($kanaele === null) return null;
    $gruppen = $ruhend = [];
    foreach (tx_laden()['nummern'] as $id => $n)
    {
@@ -370,18 +403,15 @@ function tx_anrufer_gruppen()
    {
       if ($name !== '' && $nummer !== '') $namen += ["n$nummer" => $name];
    }
-   foreach ($zeilen as $zeile)
+   foreach ($kanaele as $kennung => $f)
    {
-      // Felder: 0 Kanal, 2 Durchwahl, 7 Rufnummer des Anrufers, 11 Dauer
-      $f = explode('!', $zeile);
-      if (strpos($f[0], 'PJSIP/') !== 0) continue;
       $id = $f[2] ?? '';
       if (!isset($gruppen[$id]) && isset($ruhend[$id])) $gruppen[$id] = $ruhend[$id];
       // Inzwischen gelöschte Rufnummer, deren Anruf noch läuft
       if (!isset($gruppen[$id])) $gruppen[$id = 'andere'] = $gruppen['andere'] ?? ['name' => 'Andere', 'schleife' => '', 'anrufer' => []];
       $nummer = $f[7] ?? '';
       $text = $nummer === '' || strtolower($nummer) === 'anonymous' ? 'Unterdrückte Rufnummer' : ($namen["n$nummer"] ?? $nummer);
-      $gruppen[$id]['anrufer'][] = [$text, (int)($f[11] ?? 0)];
+      $gruppen[$id]['anrufer'][] = [$text, (int)($f[11] ?? 0), $kennung];
    }
    return $gruppen;
 }
