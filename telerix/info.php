@@ -12,10 +12,11 @@ include('./layout/navbar.php');
    <h2>Version</h2>
    <div class="tx-tabelle">
    <table>
-      <tr><th>Telerix</th><td>0.02</td></tr>
+      <tr><th>Telerix</th><td><?= TELERIX_VERSION ?></td></tr>
       <tr><th>Asterisk</th><td><?= h($asterisk) ?></td></tr>
       <tr><th>Betriebssystem</th><td><?= h($system) ?></td></tr>
-      <tr><th>Datum</th><td>15. April 2020</td></tr>
+      <tr><th>Datum</th><td><?= TELERIX_STAND ?></td></tr>
+      <tr><th>Grundlage</th><td>Telerix 0.02 von Benjamin Hedert, 15. April 2020</td></tr>
       <tr><th>Webinterface-Lizenz</th><td>zlib</td></tr>
    </table>
    </div>
