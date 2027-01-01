@@ -70,6 +70,8 @@ a.tx-knopf { display: inline-flex; align-items: center; text-decoration: none; }
 .tx details.tx-karte > p { margin-top: 10px; }
 .tx h3 { margin: 0; font-size: 17px; font-weight: 700; overflow-wrap: anywhere; }
 .tx-gruppe { margin-top: 14px; padding-top: 14px; border-top: 1px solid #e0e0dc; }
-.tx-liste li { display: flex; justify-content: space-between; gap: 12px; }
+.tx-liste li { display: flex; align-items: center; gap: 12px; }
+.tx-liste li > :first-child { flex: 1; min-width: 0; }
 .tx-liste li .tx-klein { flex: none; }
 .tx-karte > form + form { margin-top: 12px; }
+.tx-klein-knopf { min-height: 40px; padding: 0 12px; font-size: 15px; }

@@ -6,11 +6,10 @@ document.querySelectorAll('.tx-menue').forEach(function (knopf) {
   });
 });
 
-// Rückfrage vor heiklen Aktionen
-document.querySelectorAll('form[data-frage]').forEach(function (f) {
-  f.addEventListener('submit', function (e) {
-    if (!confirm(f.dataset.frage)) e.preventDefault();
-  });
+// Rückfrage vor heiklen Aktionen, auch bei nachgeladenen Formularen
+document.addEventListener('submit', function (e) {
+  const frage = e.target.dataset.frage;
+  if (frage && !confirm(frage)) e.preventDefault();
 });
 
 // Status alle 5 Sekunden auffrischen, ohne offene Formulare zu stören

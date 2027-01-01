@@ -1,8 +1,11 @@
 <?php
 require('checklogin.php');
 require_once('lib/telerix.php');
-$meldung = $_SESSION['meldung'] ?? null;
-unset($_SESSION['meldung']);
+$meldung = tx_verarbeiten('start.php', [
+   'trennen' => function ($p) {
+      return tx_trennen($p['id'] ?? '');
+   },
+]);
 
 /* Ein Knopf je Aktion: [Datei, Beschriftung, Rückfrage, rot] */
 $aktionen = [
