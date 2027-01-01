@@ -5,6 +5,8 @@
  * Asterisk per #tryinclude einliest.
  */
 
+const TELERIX_VERSION = '0.1';
+const TELERIX_STAND = '1. Januar 2027';
 define('TELERIX_DATA', getenv('TELERIX_DATA') ?: '/var/lib/telerix');
 
 /* ffmpeg-Optionen je Warteschleife: [Vorgabe, kleinster, größter Wert, Bezeichnung].
@@ -114,11 +116,7 @@ function tx_erzeugen($daten)
 
    // Anrufe kommen je nach Anbieter von wechselnden Adressen. Deshalb nimmt der
    // Endpunkt "anonymous" alle an; erreichbar sind dort nur die Warteschleifen.
-   $sip = $kopf . <<<'CONF'
-
-[global]
-type=global
-user_agent=TELERIX 0.02
+   $sip = $kopf . "\n[global]\ntype=global\nuser_agent=TELERIX " . TELERIX_VERSION . "\n" . <<<'CONF'
 
 [telerix-udp]
 type=transport

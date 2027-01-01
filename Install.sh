@@ -3,7 +3,7 @@
 # TELERIX - Installationsskript           # 
 #                                         #
 # Autor: Benjamin Hedert                  #
-# Stand: 8 April 2020                     #
+# Stand: 1. Januar 2027                   #
 # Repository: github.com/beni1993/Telerix #
 #                                         #
 # Dies ist freie Software und steht unter #
@@ -270,7 +270,7 @@ echo "#                ___  ___       ___  __                       #"
 echo "#                 |  |__  |    |__  |__) | \_/                #"
 echo "#                 |  |___ |___ |___ |  \ | / \                #"
 echo "#                                                             #"
-echo "#  Version: 0.02    Autor: Benjamin Hedert        April 2020  #"
+echo "#  Version: 0.1     Autor: Benjamin Hedert      Januar 2027  #"
 echo "###############################################################"
 echo ""
 #Internetstream/SIP-Daten Variablen
